@@ -80,19 +80,22 @@
   @keyframes beat { 50% { opacity: .35; } }
 
   /* Hero */
-  .hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 18px 48px; align-items: end; padding: 28px 0 8px; }
+  .hero { display: flex; flex-direction: column; padding: 28px 0 8px; }
   .hero .kicker { margin: 0 0 14px; font-family: var(--mono); font-size: 12.5px; color: var(--ink-3); text-transform: lowercase; }
   body.live-mode .hero .kicker { color: var(--tally); }
-  .hero h1 { font-size: clamp(56px, 9.2vw, 132px); line-height: .86; font-weight: 800; letter-spacing: -.065em; margin: 0; text-transform: lowercase; text-wrap: balance; }
+  .hero h1 { font-size: clamp(54px, 8.6vw, 124px); line-height: .88; font-weight: 800; letter-spacing: -.065em; margin: 0; text-transform: lowercase; text-wrap: balance; padding-bottom: .06em; }
   .hero h1:not(:empty)::after { content: "."; }
-  .hero .sub { margin-top: 18px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; color: var(--ink); font-size: 19px; font-weight: 500; letter-spacing: -.02em; }
+  /* Facts row under the headline: three cells, like a product's spec line */
+  .facts { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.25fr) minmax(0, 1fr); margin-top: 30px; border-top: 1px solid var(--line); }
+  .fact { padding: 16px 24px 4px 0; min-width: 0; }
+  .fact + .fact { padding-left: 24px; border-left: 1px solid var(--line); }
+  .fact .lab { font-family: var(--mono); font-size: 12.5px; color: var(--ink-3); text-transform: lowercase; margin-bottom: 8px; }
+  .clock .big { font-size: clamp(40px, 4.4vw, 58px); font-weight: 300; letter-spacing: -.05em; line-height: 1; }
+  .hero .sub { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; color: var(--ink); font-size: 19px; font-weight: 500; letter-spacing: -.02em; line-height: 1.35; padding-top: 6px; }
   .hero .sub .pill { font-size: 13px; }
-  .clock { text-align: right; }
-  .clock .big { font-size: clamp(64px, 9vw, 132px); font-weight: 300; letter-spacing: -.06em; line-height: .86; }
-  .clock .cap { color: var(--ink-3); font-family: var(--mono); font-size: 12.5px; margin-top: 10px; text-transform: lowercase; }
-  .hero .then { grid-column: 1 / -1; color: var(--ink-3); font-family: var(--mono); font-size: 12.5px; display: none; text-transform: lowercase; }
-  body.live-mode .hero .then { display: block; }
-  .verdict { grid-column: 1 / -1; display: flex; align-items: flex-start; gap: 14px; padding: 18px 24px; border-radius: 22px; background: var(--surface); margin-top: 22px; }
+  .hero .then { font-size: 19px; font-weight: 500; letter-spacing: -.02em; color: var(--ink); line-height: 1.35; padding-top: 6px; }
+  .hero .then small { display: block; font-family: var(--mono); font-size: 12.5px; color: var(--ink-3); font-weight: 400; letter-spacing: -.01em; margin-top: 4px; }
+  .verdict { display: flex; align-items: flex-start; gap: 14px; padding: 18px 24px; border-radius: 22px; background: var(--surface); margin-top: 22px; }
   .verdict .mark { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--idle); margin-top: 9px; }
   .verdict .head { font-weight: 600; font-size: 19px; letter-spacing: -.025em; }
   .verdict ul { margin: 4px 0 0; padding: 0; list-style: none; color: var(--ink-2); }
@@ -242,10 +245,12 @@
     body { font-size: 14.5px; padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
     .theme span { display: none; }
     .theme { padding: 0 11px; }
-    .hero { grid-template-columns: minmax(0, 1fr); padding: 18px 0 0; gap: 14px; }
-    .hero h1 { font-size: clamp(50px, 16vw, 72px); }
-    .clock { text-align: left; }
-    .clock .big { font-size: clamp(56px, 17vw, 76px); }
+    .hero { padding: 18px 0 0; }
+    .hero h1 { font-size: clamp(40px, 12.5vw, 64px); white-space: normal; }
+    .facts { grid-template-columns: minmax(0, 1fr); margin-top: 22px; }
+    .fact { padding: 14px 0 12px; }
+    .fact + .fact { padding-left: 0; border-left: 0; border-top: 1px solid var(--line); }
+    .clock .big { font-size: 44px; }
     .verdict { padding: 16px 18px; border-radius: 20px; margin-top: 10px; }
     .verdict .head { font-size: 17px; }
     .panel { padding: 20px; border-radius: 22px; }
@@ -275,16 +280,13 @@
   </div>
 
   <header class="hero" aria-live="polite">
-    <div>
-      <p class="kicker" id="h-kicker">Next service</p>
-      <h1 id="h-title"></h1>
-      <div class="sub" id="h-sub"></div>
+    <p class="kicker" id="h-kicker">Next service</p>
+    <h1 id="h-title"></h1>
+    <div class="facts">
+      <div class="fact clock"><div class="lab" id="h-cap"></div><div class="big" id="h-clock">—</div></div>
+      <div class="fact"><div class="lab">message</div><div class="sub" id="h-sub"></div></div>
+      <div class="fact"><div class="lab" id="h-then-lab">after that</div><div class="then" id="h-then"></div></div>
     </div>
-    <div class="clock">
-      <div class="big" id="h-clock">—</div>
-      <div class="cap" id="h-cap"></div>
-    </div>
-    <div class="then" id="h-then"></div>
     <div class="verdict" id="verdict" role="status"><span class="mark"></span><div><div class="head" id="v-head">Waiting for the first report</div><ul id="v-list"></ul></div><span class="when" id="v-when"></span></div>
   </header>
 
@@ -684,10 +686,18 @@
 
   // "Sunday 9:00 am" → "Sunday 9:00" for the big headline (CSS lowercases it and adds the period).
   function headline(label) { return String(label).replace(/ (am|pm)\b/, ''); }
+  function dayName(daysAway) { return new Date(denverDateStr(daysAway) + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }).toLowerCase(); }
+  function setThen(label, nx, detail) {
+    text('h-then-lab', label);
+    var el = $('h-then'); el.replaceChildren(); el.append(nx.s.label);
+    var sm = document.createElement('small'); sm.textContent = detail; el.appendChild(sm);
+  }
   function tag(t) { var sp = document.createElement('span'); sp.className = 'pill'; sp.textContent = t; return sp; }
   function countdown(diffSec) {
     var dd = Math.floor(diffSec / 86400), hh = Math.floor(diffSec % 86400 / 3600), mm = Math.floor(diffSec % 3600 / 60), ss = diffSec % 60;
-    return (dd ? dd + 'd ' : '') + String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0') + ':' + String(ss).padStart(2, '0');
+    // A day or more away: days, hours, minutes (no ticking seconds). Within a day: hh:mm:ss.
+    if (dd) return dd + 'd ' + hh + 'h ' + String(mm).padStart(2, '0') + 'm';
+    return String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0') + ':' + String(ss).padStart(2, '0');
   }
   function renderHero() {
     var win = inServiceWindow(), n = nowDenver(), m = n.sec / 60;
@@ -699,18 +709,21 @@
       if (title) sub.append(title);
       if (win.spanish && !win.replay) sub.append(tag(live ? 'spanish live' : 'spanish'));
       if (win.ktsm) sub.append(tag(live ? 'ktsm live' : 'ktsm'));
-      if (m < win.start) { text('h-clock', dur(win.start * 60 - n.sec)); text('h-cap', 'until service starts'); }
-      else if (m < win.end) { text('h-clock', dur(win.end * 60 - n.sec)); text('h-cap', 'left. ends at ' + clock(win.end)); }
-      else { text('h-clock', dur(n.sec - win.end * 60)); text('h-cap', live ? 'stopping now' : 'service ended'); }
+      if (!title && !sub.childNodes.length) sub.append('Not set');
+      if (m < win.start) { text('h-clock', dur(win.start * 60 - n.sec)); text('h-cap', 'starts in'); }
+      else if (m < win.end) { text('h-clock', dur(win.end * 60 - n.sec)); text('h-cap', 'time left, ends ' + clock(win.end)); }
+      else { text('h-clock', dur(n.sec - win.end * 60)); text('h-cap', live ? 'stopping now' : 'ended'); }
       var nx = nextAfter(win), ns = nx.daysAway * 86400 + nx.s.start * 60 - n.sec; if (ns < 0) ns += 7 * 86400;
-      text('h-then', 'Next: ' + nx.s.label + ' in ' + countdown(ns));
+      setThen('next', nx, 'in ' + countdown(ns));
     } else {
       var a = nextAfter(null), diffSec = a.daysAway * 86400 + a.s.start * 60 - n.sec; if (diffSec < 0) diffSec += 7 * 86400;
       var pp = prepFor(a.s, a.daysAway);
       text('h-kicker', 'Next service');
       text('h-title', headline(a.s.label));
       if (pp) { sub.append(pp.title === 'Waiting for info' ? 'Message not set yet' : pp.title); sub.append(pill(pp.status)); }
-      text('h-clock', countdown(diffSec)); text('h-cap', 'Until ' + (a.daysAway === 0 ? 'today' : a.daysAway === 1 ? 'tomorrow' : 'the service') + ' at ' + clock(a.s.start));
+      text('h-clock', countdown(diffSec)); text('h-cap', 'starts in, ' + (a.daysAway === 0 ? 'today' : a.daysAway === 1 ? 'tomorrow' : dayName(a.daysAway)) + ' at ' + clock(a.s.start));
+      var af = nextAfter(a.s);
+      setThen('after that', af, dayName(af.daysAway) + ' at ' + clock(af.s.start));
     }
   }
 
