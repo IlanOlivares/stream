@@ -939,7 +939,8 @@ export default {
     if (path === '/setup/check') {
       // Dry run of the day-before check (sends nothing). ?date=YYYY-MM-DD, default tomorrow. The last scheduled result is under "last".
       const d = new URL(req.url).searchParams.get('date') || S.addDays(denverDate(Date.now()), 1);
-      try { return json({ now: await setupCheck(env, d), last: JSON.parse(await env.STATE.get('setup_' + d) || 'null') }, 30); }
+      try { return json({ now: await setupCheck(env, d), last: JSON.parse(await env.STATE.get('setup_' + d) || 'null'),
+        links: { messageOutline: await shareTarget(SHARE.outline).catch(e => 'error: ' + e.message), escuche: await shareTarget(SHARE.spanish).catch(e => 'error: ' + e.message) } }, 30); }
       catch (e) { return json({ error: String(e.message || e) }); }
     }
     if (path === '/youtube/spanish') {
