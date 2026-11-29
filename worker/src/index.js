@@ -438,7 +438,12 @@ async function youtubeAuthRoute(req, env, path) {
       const t = JSON.parse(raw);
       let check = '';
       try {
-        if (ch === 'es') { const s = await ytApi(env, 'es', 'GET', 'liveStreams?part=snippet,cdn&mine=true&maxResults=10'); check = (s.items || []).map(x => esc(x.snippet.title) + ' (reusable stream)').join(', ') || 'no stream keys found'; }
+        if (ch === 'es') {
+          // The same lookup the Spanish event uses: the last finished broadcast and the stream key it was bound to.
+          const b = await ytApi(env, 'es', 'GET', 'liveBroadcasts?part=snippet,contentDetails&broadcastStatus=completed&broadcastType=all&maxResults=1');
+          const last = (b.items || [])[0];
+          check = last ? 'last broadcast “' + esc(last.snippet.title) + '”, ' + (last.contentDetails.boundStreamId ? 'stream key found (new events will use it)' : 'no stream key bound') : 'no finished broadcasts found';
+        }
         else { await ytApi(env, 'en', 'GET', 'channels?part=id&mine=true'); check = 'sign-in works'; }
       } catch (e) { check = 'error: ' + esc(e.message); }
       rows.push(`<li>${YT_CH[ch]}: “${esc(t.title)}”, connected ${esc(t.at.slice(0, 10))}. ${check}</li>`);
