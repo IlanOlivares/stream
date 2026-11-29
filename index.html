@@ -30,6 +30,7 @@
     --ok: #16884a; --ok-bg: #e6f3ea; --ok-ink: #0f6a38;
     --warn: #b86e00; --warn-bg: #fbefd9; --warn-ink: #8a5300; --warn-bar: #e39a1b;
     --tally: #e0352b; --idle: #b8b4af; --pill: #1d1c1b; --pill-ink: #ffffff;
+    --c1: #2f6fd6; --c2: #1d1c1b; --c3: #8b55c9; --c4: #0e8a84;
     --font: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
     --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
     color-scheme: light;
@@ -39,7 +40,7 @@
     --ink: #f3f1ed; --ink-2: #cfcbc6; --ink-3: #a39e98;
     --ok: #2fb46b; --ok-bg: #16301f; --ok-ink: #8fdcb0;
     --warn: #f2a93b; --warn-bg: #3a2a12; --warn-ink: #ffd9a0; --warn-bar: #f2a93b;
-    --tally: #ff5a4e; --idle: #6b6661; --pill: #f3f1ed; --pill-ink: #161514;
+    --tally: #ff5a4e; --idle: #6b6661; --pill: #f3f1ed; --pill-ink: #161514; --c1: #6d9cf0; --c2: #f3f1ed; --c3: #b48be6; --c4: #3cbfb6;
     color-scheme: dark;
   }
   @media (prefers-color-scheme: dark) {
@@ -48,11 +49,12 @@
       --ink: #f3f1ed; --ink-2: #cfcbc6; --ink-3: #a39e98;
       --ok: #2fb46b; --ok-bg: #16301f; --ok-ink: #8fdcb0;
       --warn: #f2a93b; --warn-bg: #3a2a12; --warn-ink: #ffd9a0; --warn-bar: #f2a93b;
-      --tally: #ff5a4e; --idle: #6b6661; --pill: #f3f1ed; --pill-ink: #161514;
+      --tally: #ff5a4e; --idle: #6b6661; --pill: #f3f1ed; --pill-ink: #161514; --c1: #6d9cf0; --c2: #f3f1ed; --c3: #b48be6; --c4: #3cbfb6;
       color-scheme: dark;
     }
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   html, body { margin: 0; }
   body { background: var(--bg); color: var(--ink); font: 400 15px/1.5 var(--font); font-variant-numeric: tabular-nums;
     -webkit-font-smoothing: antialiased;
@@ -177,6 +179,21 @@
   .hrow .meta b { color: var(--ink); font-weight: 500; }
 
   /* Chart */
+  /* Watch: muted YouTube preview while live */
+  .watch { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 20px; align-items: start; }
+  .player { position: relative; aspect-ratio: 16 / 9; border-radius: 16px; overflow: hidden; background: #000; }
+  .player iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  .player .empty { position: absolute; inset: 0; display: grid; place-items: center; color: #a39e98; font-size: 14px; padding: 16px; text-align: center; }
+  .seg { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--surface-2); gap: 2px; }
+  .seg button { border: 0; background: transparent; color: var(--ink-2); font: 500 13px var(--font); height: 32px; padding: 0 13px; border-radius: 999px; cursor: pointer; text-transform: lowercase; }
+  .seg button[aria-pressed="true"] { background: var(--pill); color: var(--pill-ink); }
+  .seg button:disabled { opacity: .4; cursor: default; }
+  .wside { display: flex; flex-direction: column; gap: 14px; }
+  .hl { display: flex; flex-direction: column; gap: 2px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .hl b { font-weight: 600; letter-spacing: -.01em; display: flex; align-items: center; gap: 8px; }
+  .hl b i { width: 8px; height: 8px; border-radius: 50%; background: var(--idle); }
+  .hl b i.good { background: var(--ok); } .hl b i.bad { background: var(--warn); }
+  @media (max-width: 860px) { .watch { grid-template-columns: 1fr; } }
   .chart { position: relative; }
   .chart svg { display: block; width: 100%; height: auto; }
   .chart .tip { position: absolute; pointer-events: none; background: var(--surface-2); border-radius: 10px; padding: 6px 10px; font-family: var(--mono); font-size: 12px; white-space: nowrap; display: none; z-index: 2; box-shadow: 0 0 0 1px var(--line); }
@@ -234,7 +251,7 @@
   footer { color: var(--ink-3); font-size: 13px; padding-top: 6px; }
 
   /* Order: standby leads with prep, live leads with the run sheet */
-  #s-path { order: 1; } #s-mid { order: 2; } #s-ops { order: 3; } #s-week { order: 4; } #s-hist { order: 5; } footer { order: 10; }
+  #s-path { order: 1; } #s-watch { order: 1; } #s-trend { order: 5; } #s-mid { order: 2; } #s-ops { order: 3; } #s-week { order: 4; } #s-hist { order: 5; } footer { order: 10; }
   body.live-mode #s-ops { order: 2; } body.live-mode #s-mid { order: 3; }
 
   @media (prefers-reduced-motion: reduce) { .wire.live, .tally.live i, .node.hub.on .dot { animation: none; } }
@@ -323,6 +340,23 @@
     <p class="fine">A moving line means the feed is live and the destination is selected in Restream. It doesn't confirm that the platform itself is showing video.</p>
   </section>
 
+  <section class="panel" id="s-watch" aria-label="Preview" hidden>
+    <div class="ph"><h2>Preview</h2><span class="note">Muted, from YouTube</span></div>
+    <div class="watch">
+      <div class="player" id="player"><div class="empty" id="player-empty">The preview appears while the stream is live on YouTube.</div></div>
+      <div class="wside">
+        <div class="seg" role="group" aria-label="Which stream to preview">
+          <button type="button" data-w="en" aria-pressed="true">english</button>
+          <button type="button" data-w="es" aria-pressed="false">spanish</button>
+          <button type="button" data-w="off" aria-pressed="false">off</button>
+        </div>
+        <div class="hl"><b><i id="yh-en-dot"></i>English on YouTube</b><span class="muted" id="yh-en">—</span></div>
+        <div class="hl" id="yh-es-row"><b><i id="yh-es-dot"></i>Spanish on YouTube</b><span class="muted" id="yh-es">—</span></div>
+        <p class="fine" style="margin:0">Health is YouTube's own reading of the video it receives. Viewer counts update every 2 minutes.</p>
+      </div>
+    </div>
+  </section>
+
   <div class="grid" id="s-mid">
     <section class="panel span-7" aria-label="Upload rate">
       <div class="ph"><h2>Upload rate</h2><span class="note" id="br-note">Last 2½ hours</span></div>
@@ -364,8 +398,13 @@
     </section>
   </div>
 
+  <section class="panel" id="s-trend" aria-label="Viewers" hidden>
+    <div class="ph"><h2>Viewers</h2><span class="note" id="trend-note">Peak YouTube viewers per service</span></div>
+    <div class="chart" id="trend-chart"></div>
+  </section>
+
   <section class="panel" id="s-hist" aria-label="Recent services">
-    <div class="ph"><h2>Recent services</h2><span class="note">Written 10 minutes after each service ends</span></div>
+    <div class="ph"><h2>Recent services</h2><span class="note">Written after each service ends</span></div>
     <div class="scroll">
       <table>
         <thead><tr><th>Date</th><th>Service</th><th>Result</th><th>Details</th></tr></thead>
@@ -451,7 +490,13 @@
   }
   function inServiceWindow() {
     var n = nowDenver(), m = n.sec / 60;
-    return SERVICES.find(function (s) { return s.day === n.day && m >= s.start - 10 && m < s.end + 5 && occurs(s, 0); }) || null;
+    var ext = extendedUntil() ? 90 : 5;
+    return SERVICES.find(function (s) { return s.day === n.day && m >= s.start - 10 && m < s.end + ext && occurs(s, 0); }) || null;
+  }
+  // Companion's Extend button: end_until is the new end (unix seconds) once the scheduled end has passed.
+  function extendedUntil() {
+    var e = lastStatus && Number(lastStatus.end_until);
+    return e && e > Date.now() / 1000 - 300 ? e : 0;
   }
   function prepFor(s, daysAway) {
     if (!prep) return null;
@@ -712,6 +757,7 @@
       if (!title && !sub.childNodes.length) sub.append('Not set');
       if (m < win.start) { text('h-clock', dur(win.start * 60 - n.sec)); text('h-cap', 'starts in'); }
       else if (m < win.end) { text('h-clock', dur(win.end * 60 - n.sec)); text('h-cap', 'time left, ends ' + clock(win.end)); }
+      else if (extendedUntil() && live) { var eu = extendedUntil(); text('h-clock', dur(eu - Date.now() / 1000)); text('h-cap', 'extended, ends ' + fmtTs(eu)); }
       else { text('h-clock', dur(n.sec - win.end * 60)); text('h-cap', live ? 'stopping now' : 'ended'); }
       var nx = nextAfter(win), ns = nx.daysAway * 86400 + nx.s.start * 60 - n.sec; if (ns < 0) ns += 7 * 86400;
       setThen('next', nx, 'in ' + countdown(ns));
@@ -881,6 +927,10 @@
       var ytSel = rs.channels.some(function (c) { return /youtube/i.test(c.platform) && c.enabled; });
       if (ytSel && a.current && m >= a.s.start + 2) problems.push('YouTube isn\'t showing the stream. Check Restream\'s YouTube destination');
     }
+    if (live && !stale && yt && yt.live && yt.health && yt.health.status === 'bad') problems.push('YouTube rates the English stream\'s health as bad' + ((yt.health.issues || []).filter(function (i) { return i.severity !== 'info'; })[0] ? ': ' + yt.health.issues.filter(function (i) { return i.severity !== 'info'; })[0].text : '') + '. Viewers may see buffering');
+    if (live && !stale && yt && yt.es && yt.es.live && yt.es.health && yt.es.health.status === 'bad') problems.push('YouTube rates the Spanish stream\'s health as bad. Check OBS on the Spanish Mac');
+    if (live && !stale && lastStatus && Number(lastStatus.aud_en) >= 30) problems.push('No sound on the stream for ' + Math.round(Number(lastStatus.aud_en)) + ' seconds. Check the soundboard feed to the ATEM and HyperDeck');
+    if (live && !stale && lastStatus && Number(lastStatus.aud_es) >= 30 && lastStatus.spanish && lastStatus.spanish !== 'Off-Air') problems.push('The interpreter\'s mic has been silent for ' + Math.round(Number(lastStatus.aud_es)) + ' seconds');
     var ul = $('v-list'); ul.replaceChildren();
     if (problems.length) {
       v.className = 'verdict warn';
@@ -969,7 +1019,96 @@
   load(STATUS_TOPIC, handleStatus);
   load(ALERT_TOPIC, handleAlert);
   loadRestream(); setInterval(loadRestream, 60000);
-  function loadYouTube() { fetch(YOUTUBE_URL).then(function (r) { return r.json(); }).then(function (j) { yt = j; renderRestream(); renderStatus(); }).catch(function () {}); }
+  function loadYouTube() { fetch(YOUTUBE_URL).then(function (r) { return r.json(); }).then(function (j) { yt = j; renderRestream(); renderStatus(); renderWatch(); }).catch(function () {}); }
+  // Preview: a muted YouTube embed of the English or Spanish stream while it's live. The iframe is only
+  // replaced when the chosen video changes, so it doesn't reload every two minutes.
+  var watchSel = 'en'; try { watchSel = localStorage.getItem('preview') || 'en'; } catch (e) {}
+  var watchShown = null;
+  document.querySelectorAll('#s-watch .seg button').forEach(function (b) {
+    b.addEventListener('click', function () { watchSel = b.dataset.w; try { localStorage.setItem('preview', watchSel); } catch (e) {} renderWatch(); });
+  });
+  var HEALTH = { good: 'Good', ok: 'OK', bad: 'Bad', noData: 'No video arriving' };
+  function healthLine(id, st) {
+    var dot = $(id + '-dot'), out = '—', cls = '';
+    if (st && st.live) {
+      var h = st.health && st.health.status, issues = (st.health && st.health.issues || []).filter(function (i) { return i.severity !== 'info'; });
+      out = 'Live' + (st.viewers != null ? ', ' + st.viewers.toLocaleString('en-US') + ' watching' : '') + (h && h !== 'none' ? '. Health ' + (HEALTH[h] || h).toLowerCase() : '') + (issues.length ? ': ' + issues[0].text : '');
+      cls = h === 'bad' || h === 'noData' ? 'bad' : 'good';
+    } else if (st && st.configured && st.inWindow) out = 'Not live yet';
+    else out = 'Off air';
+    text(id, out); dot.className = cls;
+  }
+  function renderWatch() {
+    var win = inServiceWindow(), en = yt && yt.live ? yt : null, es = yt && yt.es && yt.es.live ? yt.es : null;
+    var panel = $('s-watch'); panel.hidden = !(win || en || es);
+    if (panel.hidden) { if (watchShown) { $('player').querySelectorAll('iframe').forEach(function (f) { f.remove(); }); watchShown = null; } return; }
+    $('yh-es-row').hidden = !(es || (win && win.spanish && !win.replay));
+    healthLine('yh-en', yt); healthLine('yh-es', yt && yt.es);
+    var btns = document.querySelectorAll('#s-watch .seg button');
+    btns.forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.w === watchSel)); b.disabled = b.dataset.w === 'es' && !es && !(win && win.spanish); });
+    var pick = watchSel === 'es' ? es : watchSel === 'en' ? en : null, id = pick && pick.id;
+    var empty = $('player-empty');
+    if (id === watchShown) return;
+    $('player').querySelectorAll('iframe').forEach(function (f) { f.remove(); });
+    watchShown = id || null;
+    if (!id) { empty.hidden = false; empty.textContent = watchSel === 'off' ? 'Preview off.' : 'The preview appears once the ' + (watchSel === 'es' ? 'Spanish' : 'English') + ' stream is live on YouTube.'; return; }
+    empty.hidden = true;
+    var f = document.createElement('iframe');
+    f.src = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(id) + '?autoplay=1&mute=1&playsinline=1&rel=0&modestbranding=1';
+    f.title = (watchSel === 'es' ? 'Spanish' : 'English') + ' stream preview';
+    f.allow = 'autoplay; encrypted-media; picture-in-picture'; f.setAttribute('allowfullscreen', '');
+    $('player').appendChild(f);
+  }
+  // Viewers: peak YouTube viewers per service over the weeks recorded.
+  var TREND = [
+    { key: 'sun9', name: 'Sun 9:00', color: 'var(--c1)' }, { key: 'sun1045', name: 'Sun 10:45', color: 'var(--c2)' },
+    { key: 'sun1230', name: 'Sun 12:30', color: 'var(--c3)' }, { key: 'wed', name: 'Wed 6:30', color: 'var(--c4)', dash: '5 4' }
+  ];
+  function histKey(h) {
+    if (h.key) return h.key;
+    var l = String(h.label).toLowerCase();
+    if (/wed/.test(l)) return 'wed';
+    if (/sun/.test(l)) return /12:30/.test(l) ? 'sun1230' : /10:45/.test(l) ? 'sun1045' : /9:00/.test(l) ? 'sun9' : null;
+    return null;
+  }
+  function renderTrend(list) {
+    var box = $('trend-chart'), pts = (list || []).filter(function (h) { return h.peakViewers && histKey(h); });
+    var dates = []; pts.forEach(function (h) { if (dates.indexOf(h.date) < 0) dates.push(h.date); });
+    dates.sort(); dates = dates.slice(-24);
+    $('s-trend').hidden = dates.length < 2;
+    if (dates.length < 2) return;
+    // Plot by week: Sunday and the Wednesday before it share a column.
+    var weeks = []; dates.forEach(function (d) { var dt = new Date(d + 'T12:00:00Z'), wd = dt.getUTCDay(); dt.setUTCDate(dt.getUTCDate() + (wd ? 7 - wd : 0)); var w = dt.toISOString().slice(0, 10); if (weeks.indexOf(w) < 0) weeks.push(w); });
+    weeks.sort(); weeks = weeks.slice(-12);
+    function weekOf(d) { var dt = new Date(d + 'T12:00:00Z'), wd = dt.getUTCDay(); dt.setUTCDate(dt.getUTCDate() + (wd ? 7 - wd : 0)); return dt.toISOString().slice(0, 10); }
+    var W = 720, H = 240, L = 40, R = 86, T = 12, B = 28, max = 0;
+    pts.forEach(function (h) { if (weeks.indexOf(weekOf(h.date)) >= 0) max = Math.max(max, h.peakViewers); });
+    var step = max > 400 ? 100 : max > 200 ? 50 : max > 80 ? 20 : 10, top = Math.ceil(max / step) * step || step;
+    var x = function (i) { return L + (weeks.length === 1 ? 0 : i / (weeks.length - 1) * (W - L - R)); }, y = function (v) { return T + (1 - v / top) * (H - T - B); };
+    var ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); svg.setAttribute('role', 'img');
+    function el(tag, a) { var e = document.createElementNS(ns, tag); Object.keys(a).forEach(function (k) { e.setAttribute(k, a[k]); }); svg.appendChild(e); return e; }
+    for (var v = 0; v <= top; v += step) { el('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: 'var(--line)', 'stroke-width': 1 }); var tl = el('text', { x: L - 8, y: y(v) + 4, 'text-anchor': 'end', fill: 'var(--ink-3)', 'font-size': 11, 'font-family': 'var(--mono)' }); tl.textContent = v; }
+    weeks.forEach(function (w, i) { if (weeks.length > 6 && i % 2 && i !== weeks.length - 1) return; var t = el('text', { x: x(i), y: H - 8, 'text-anchor': 'middle', fill: 'var(--ink-3)', 'font-size': 11, 'font-family': 'var(--mono)' }); t.textContent = new Date(w + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' }).toLowerCase(); });
+    var lg = document.createElement('div'); lg.className = 'lg'; var summary = [], labels = [];
+    TREND.forEach(function (sr) {
+      var series = weeks.map(function (w, i) { var h = pts.filter(function (p) { return histKey(p) === sr.key && weekOf(p.date) === w; })[0]; return h ? { i: i, v: h.peakViewers, d: h.date } : null; }).filter(Boolean);
+      if (!series.length) return;
+      var d = series.map(function (p, k) { return (k ? 'L' : 'M') + x(p.i).toFixed(1) + ' ' + y(p.v).toFixed(1); }).join(' ');
+      var a = { d: d, fill: 'none', stroke: sr.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }; if (sr.dash) a['stroke-dasharray'] = sr.dash;
+      el('path', a);
+      series.forEach(function (p) { var c = el('circle', { cx: x(p.i), cy: y(p.v), r: 4, fill: sr.color, stroke: 'var(--surface)', 'stroke-width': 2 }); var tt = document.createElementNS(ns, 'title'); tt.textContent = sr.name + ', ' + new Date(p.d + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' }) + ': ' + p.v + ' viewers'; c.appendChild(tt); });
+      var lp = series[series.length - 1]; labels.push({ y: y(lp.v), x: x(lp.i), name: sr.name, color: sr.color });
+      var it = document.createElement('span'), ic = document.createElement('i'); ic.style.background = sr.color; it.append(ic, sr.name); lg.appendChild(it);
+      summary.push(sr.name + ' latest ' + lp.v);
+    });
+    // Direct labels at the line ends, nudged apart so they don't overlap.
+    labels.sort(function (a, b) { return a.y - b.y; }); for (var k = 1; k < labels.length; k++) if (labels[k].y - labels[k - 1].y < 14) labels[k].y = labels[k - 1].y + 14;
+    labels.forEach(function (lb) { var t = el('text', { x: lb.x + 9, y: lb.y + 4, fill: 'var(--ink-2)', 'font-size': 11.5 }); t.textContent = lb.name; });
+    svg.setAttribute('aria-label', 'Peak YouTube viewers per service by week. ' + summary.join(', ') + '.');
+    box.replaceChildren(lg, svg);
+    text('trend-note', 'Peak YouTube viewers, last ' + weeks.length + ' weeks');
+  }
   // Recent services (written by the worker after each service)
   function renderHistory(list) {
     var tb = $('hist'); if (!list || !list.length) return; tb.replaceChildren();
@@ -989,11 +1128,11 @@
       tb.appendChild(tr);
     });
   }
-  function loadHistory() { fetch(YOUTUBE_URL.replace('/youtube/status', '/history')).then(function (r) { return r.json(); }).then(renderHistory).catch(function () {}); }
+  function loadHistory() { fetch(YOUTUBE_URL.replace('/youtube/status', '/history')).then(function (r) { return r.json(); }).then(function (l) { renderHistory(l); renderTrend(l); }).catch(function () {}); }
   loadHistory(); setInterval(loadHistory, 10 * 60000);
   loadYouTube(); setInterval(loadYouTube, 120000);
   setInterval(tick, 1000);
-  setInterval(function () { renderChart(); renderHub(); renderLinks(); }, 60000);
+  setInterval(function () { renderChart(); renderHub(); renderLinks(); renderWatch(); }, 60000);
   setInterval(loadPrep, 10 * 60000);
   loadSetup(); setInterval(loadSetup, 10 * 60000);
   var rzT; window.addEventListener('resize', function () { clearTimeout(rzT); rzT = setTimeout(function () { renderChart(); drawWires(); }, 150); });

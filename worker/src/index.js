@@ -328,8 +328,18 @@ async function youtubeStatus(env, ts, force) {
   if (saved && saved.id) {
     const j = await ytGet(env, 'videos?part=snippet,liveStreamingDetails&id=' + saved.id);
     const v = (j.items || [])[0];
-    if (v && v.snippet.liveBroadcastContent === 'live') { const d = v.liveStreamingDetails || {}; return { configured: true, inWindow: true, live: true, id: saved.id, title: v.snippet.title, since: d.actualStartTime, viewers: d.concurrentViewers ? Number(d.concurrentViewers) : null }; }
+    if (v && v.snippet.liveBroadcastContent === 'live') { const d = v.liveStreamingDetails || {}; return { configured: true, inWindow: true, live: true, id: saved.id, title: v.snippet.title, since: d.actualStartTime, viewers: d.concurrentViewers ? Number(d.concurrentViewers) : null, health: await ytHealth(env, 'en').catch(() => null) }; }
     await env.STATE.delete('yt_live');
+  }
+  // Signed in: one 1-unit liveBroadcasts call instead of the 100-unit search.
+  if (await env.STATE.get('yt_tok_en')) {
+    const b = await ytApi(env, 'en', 'GET', 'liveBroadcasts?part=id,snippet&broadcastStatus=active&broadcastType=all&maxResults=1').catch(() => null);
+    const it = b && (b.items || [])[0];
+    if (b) {
+      if (!it) return { configured: true, inWindow: true, live: false };
+      await env.STATE.put('yt_live', JSON.stringify({ id: it.id, at: t }), { expirationTtl: 6 * 3600 });
+      return { configured: true, inWindow: true, live: true, id: it.id, title: it.snippet.title };
+    }
   }
   const last = Number(await env.STATE.get('yt_search_at') || 0);
   if (!force && t - last < 300) return { configured: true, inWindow: true, live: false, nextSearch: last + 300 };
@@ -348,11 +358,13 @@ async function spanishStatus(env, ts) {
   if (!svc) return { configured: true, inWindow: false, live: false };
   const prep = await fetch('https://ilanolivares.github.io/stream/prep.json?t=' + Date.now(), { signal: AbortSignal.timeout(6000) }).then(r => r.json()).catch(() => null);
   const row = prep && (prep.services || []).find(x => x.key === svc.key && x.date === denverDate(ts));
-  const m = row && row.spanish && String(row.spanish).match(/(?:live\/|v=|youtu\.be\/)([\w-]{11})/);
+  const link = (row && row.spanish) || await env.STATE.get('es_link_' + denverDate(ts) + '_' + svc.key);
+  const m = link && String(link).match(/(?:live\/|v=|youtu\.be\/)([\w-]{11})/);
   if (!m) return { configured: true, inWindow: true, live: false, noLink: true };
   const j = await ytGet(env, 'videos?part=snippet,liveStreamingDetails&id=' + m[1]);
   const v = (j.items || [])[0], d = (v && v.liveStreamingDetails) || {};
-  return { configured: true, inWindow: true, id: m[1], live: !!v && v.snippet.liveBroadcastContent === 'live', ended: !!d.actualEndTime, viewers: d.concurrentViewers ? Number(d.concurrentViewers) : null };
+  const isLive = !!v && v.snippet.liveBroadcastContent === 'live';
+  return { configured: true, inWindow: true, id: m[1], live: isLive, ended: !!d.actualEndTime, viewers: d.concurrentViewers ? Number(d.concurrentViewers) : null, health: isLive ? await ytHealth(env, 'es').catch(() => null) : null };
 }
 async function youtubeRoute(req, env, ctx) {
   const cors = { 'access-control-allow-origin': '*', 'content-type': 'application/json', 'cache-control': 'public, max-age=120' };
@@ -516,6 +528,13 @@ async function checkDestinations(env, ts) {
   let extra = '';
   if (!problems.length) return 'ok';
   if (check.remove) {
+    // Service extended with Companion's Extend button (still live past its end): hand the turn-off to
+    // checkDeferred, which runs it once the stream has stopped.
+    const latest = await latestStatus();
+    if (latest && latest.j.live === '1' && Date.now() / 1000 - latest.time < 300) {
+      if (!(await env.STATE.get('deferred_off'))) await env.STATE.put('deferred_off', JSON.stringify({ label: check.label, remove: check.remove, off: Object.keys(check.off), date: denverDate(ts), at: Math.floor(ts / 1000) }), { expirationTtl: 6 * 3600 });
+      return 'deferred (service extended)';
+    }
     const res = await removeDestinations(env, check).catch(e => ({ removed: [], failed: String(e.message || e) }));
     problems = destProblems(check, await readChannels(env));
     if (res.removed.length && !problems.length) {
@@ -582,28 +601,35 @@ async function trackService(env, ts) {
 }
 async function writeHistory(env, ts) {
   const now = denverClock(ts);
-  const svc = SERVICES.find(x => x.day === now.day && now.min === x.end + 10 && applies(x, ts));
+  // 10 minutes after the scheduled end, or later if the service was extended (Companion still live): written
+  // once, as soon as Companion reports the stream stopped (up to 90 minutes after the scheduled end).
+  const svc = SERVICES.find(x => x.day === now.day && now.min >= x.end + 10 && now.min <= x.end + 90 && applies(x, ts));
   if (!svc) return 'nothing due';
   const date = denverDate(ts), dayStart = ts / 1000 - now.min * 60;
-  const from = dayStart + (svc.start - 10) * 60, to = dayStart + svc.end * 60;
-  const rows = (await statusSeries('3h')).filter(x => x.time >= from && x.time <= to && x.j.live === '1');
+  const flag = 'hw_' + date + '_' + svc.key;
+  if (await env.STATE.get(flag)) return 'already written';
+  const latest = await latestStatus();
+  if (latest && latest.j.live === '1') return 'still live (extended)';
+  const from = dayStart + (svc.start - 10) * 60, to = Math.max(dayStart + svc.end * 60, Math.min(ts / 1000, (latest && Number(latest.j.end_until)) || 0));
+  const rows = (await statusSeries('4h')).filter(x => x.time >= from && x.time <= to && x.j.live === '1');
   const firstLive = rows.find(x => atemOn(x.j) || obsOn(x.j));
   const onTime = !!firstLive && firstLive.time <= dayStart + (svc.start + 2) * 60;
   const atemDown = rows.filter(x => !atemOn(x.j)).length, bothDown = rows.filter(x => !atemOn(x.j) && !obsOn(x.j)).length;
   const buffer = rows.reduce((mx, x) => Math.max(mx, parseFloat(x.j.atem_cache) || 0), 0);
   const recMissing = rows.filter(x => x.j.obs_rec === 'Stopped').length;
   const cur = JSON.parse(await env.STATE.get('svc_' + date + '_' + svc.key) || '{}');
-  const alerts = (await poll(ALERT_TOPIC, '3h')).filter(m => m.time >= from && m.time <= to + 600 && /^⚠️|^📞/.test(m.message || '')).length;
+  const alerts = (await poll(ALERT_TOPIC, '4h')).filter(m => m.time >= from && m.time <= to + 600 && /^⚠️|^📞|^🔇/.test(m.message || '')).length;
   const feedLog = JSON.parse(await env.STATE.get('feed_log') || '[]').filter(e => e.date === date && e.key === svc.key);
   const switches = feedLog.filter(e => e.from === 'primary' && e.to === 'backup').length + feedLog.filter(e => e.from === 'none' && e.to === 'backup' && e.t < from + 15 * 60).length;
   let backupMin = 0, onSince = null;
   for (const e of feedLog) { if (e.to === 'backup') onSince = e.t; else if (onSince !== null) { backupMin += Math.round((Math.min(e.t, to) - onSince) / 60); onSince = null; } }
   if (onSince !== null) backupMin += Math.round((to - onSince) / 60);
-  const entry = { date, label: svc.label, backupMin, reports: rows.length, onTime, atemDownMin: atemDown, bothDownMin: bothDown, bufferPeak: Math.round(buffer), recordingGapMin: recMissing, youtube: !!cur.yt, peakViewers: cur.peak || null, alerts, switches,
+  const entry = { date, key: svc.key, label: svc.label, backupMin, reports: rows.length, onTime, atemDownMin: atemDown, bothDownMin: bothDown, bufferPeak: Math.round(buffer), recordingGapMin: recMissing, youtube: !!cur.yt, peakViewers: cur.peak || null, alerts, switches,
     ok: rows.length > 0 && onTime && bothDown === 0 && alerts === 0 };
   const hist = JSON.parse(await env.STATE.get('history') || '[]').filter(h => !(h.date === date && h.label === svc.label));
   hist.unshift(entry);
-  await env.STATE.put('history', JSON.stringify(hist.slice(0, 20)));
+  await env.STATE.put('history', JSON.stringify(hist.slice(0, 200)));
+  await env.STATE.put(flag, '1', { expirationTtl: 2 * 86400 });
   await notify(summaryText(entry, feedLog), 'summary', { Priority: 'low' }).catch(() => {});
   return 'written';
 }
@@ -898,6 +924,124 @@ async function checkSetup(env, ts) {
   return r.ok ? 'ok' : 'missing';
 }
 
+// ---------- Shared: Companion's latest report (one poll per run) ----------
+let LATEST = undefined;
+async function latestStatus() {
+  if (LATEST !== undefined) return LATEST;
+  const s = await statusSeries('10m').catch(() => []);
+  LATEST = s.length ? s[s.length - 1] : null;
+  return LATEST;
+}
+
+// ---------- Extended services: turn destinations off once the stream has really stopped ----------
+const OFF_MATCH = { YouTube: YT, Facebook: FB, Subsplash: SUB, KTSM };
+async function checkDeferred(env, ts) {
+  const raw = await env.STATE.get('deferred_off');
+  if (!raw) return 'nothing deferred';
+  const d = JSON.parse(raw), latest = await latestStatus();
+  if (latest && latest.j.live === '1') return 'still live';
+  const check = { label: d.label, remove: d.remove, off: Object.fromEntries(d.off.map(k => [k, OFF_MATCH[k]])) };
+  const res = await removeDestinations(env, check).catch(e => ({ removed: [], failed: String(e.message || e) }));
+  const left = destProblems(check, await readChannels(env));
+  if (!left.length) {
+    await env.STATE.delete('deferred_off');
+    if (res.removed.length) await notify(`✅ ${d.label} is over (it ran long): turned off ${res.removed.join(', ')} in Restream.`, 'restream,destinations');
+    return 'removed';
+  }
+  if (ts / 1000 - d.at > 3 * 3600) { await env.STATE.delete('deferred_off'); await notify(`⚠️ ${d.label} ran long and I couldn't turn off ${left.join(', ')} in Restream${res.failed ? ' (' + res.failed + ')' : ''}. Turn ${left.length > 1 ? 'them' : 'it'} off by hand.`, 'restream,destinations'); return 'gave up'; }
+  return 'retrying';
+}
+
+// ---------- Silent audio (Companion counts seconds of silence from OBS's peak meters) ----------
+// aud_en: seconds the English program audio (OBS "Blackmagic_Device") has stayed below the silence level;
+// aud_es: the same for the interpreter's mic on the Spanish Mac ("AKG"). One alert per silence, then an all-clear.
+const SILENT_SEC = 60;
+async function checkAudio(env, ts) {
+  const now = denverClock(ts), date = denverDate(ts);
+  const svc = SERVICES.find(x => now.min >= x.start - 10 && now.min <= x.end + 60);
+  if (!svc) return 'not in a service';
+  const latest = await latestStatus();
+  if (!latest || latest.j.live !== '1' || ts / 1000 - latest.time > 180) return 'not live';
+  const en = Number(latest.j.aud_en || 0), es = Number(latest.j.aud_es || 0);
+  const spOn = !!latest.j.spanish && latest.j.spanish !== 'Off-Air';
+  let st = JSON.parse(await env.STATE.get('aud') || 'null');
+  if (!st || st.date !== date) st = { date, en: false, es: false };
+  const was = JSON.stringify(st);
+  if (!st.en && en >= SILENT_SEC) { st.en = true; await notify(`🔇 ${svc.label}: no sound on the stream for ${Math.round(en / 60) || 1} min. OBS hears silence from the program feed; check the soundboard feed to the HyperDeck and ATEM.`, 'audio,warning'); }
+  else if (st.en && en === 0) { st.en = false; await notify(`🔊 ${svc.label}: sound is back on the stream.`, 'audio,ok'); }
+  if (!st.es && spOn && es >= SILENT_SEC) { st.es = true; await notify(`🔇 ${svc.label}: the Spanish stream has had no sound from the interpreter's mic for ${Math.round(es / 60) || 1} min. Check the AKG mic on the Spanish Mac.`, 'audio,warning'); }
+  else if (st.es && (es === 0 || !spOn)) { st.es = false; if (spOn) await notify(`🔊 ${svc.label}: the interpreter's mic has sound again.`, 'audio,ok'); }
+  if (JSON.stringify(st) !== was) await env.STATE.put('aud', JSON.stringify(st), { expirationTtl: 2 * 86400 });
+  return 'en ' + en + 's, es ' + es + 's';
+}
+
+// ---------- YouTube's own view of the stream (needs the YouTube sign-ins) ----------
+// The active broadcast's bound stream reports YouTube's ingestion health (good / ok / bad / noData) and issues
+// such as a low bitrate. Asked only during service windows.
+async function ytHealth(env, ch) {
+  if (!(await env.STATE.get('yt_tok_' + ch))) return null;
+  const b = await ytApi(env, ch, 'GET', 'liveBroadcasts?part=id,contentDetails&broadcastStatus=active&broadcastType=all&maxResults=5');
+  const it = (b.items || []).find(x => x.contentDetails && x.contentDetails.boundStreamId);
+  if (!it) return { status: 'none' };
+  const s = await ytApi(env, ch, 'GET', 'liveStreams?part=status&id=' + it.contentDetails.boundStreamId);
+  const h = s.items && s.items[0] && s.items[0].status && s.items[0].status.healthStatus;
+  if (!h) return { status: 'noData', broadcast: it.id };
+  return { status: h.status, broadcast: it.id, issues: (h.configurationIssues || []).map(i => ({ severity: i.severity, reason: i.reason, text: i.description || i.reason })).slice(0, 4) };
+}
+// Every 5 minutes during a service: alert once if YouTube reports bad health twice in a row.
+async function checkYtHealth(env, ts) {
+  const now = denverClock(ts);
+  const svc = SERVICES.find(x => now.min >= x.start && now.min <= x.end);
+  if (!svc || now.min % 5 !== 3) return 'nothing due';
+  const out = [];
+  for (const ch of svc.spanish ? ['en', 'es'] : ['en']) {
+    const h = await ytHealth(env, ch).catch(() => null);
+    if (!h) continue;
+    const key = 'yth_' + denverDate(ts) + '_' + svc.key + '_' + ch, prev = await env.STATE.get(key);
+    if (h.status === 'bad') {
+      if (prev === 'bad1') {
+        await env.STATE.put(key, 'alerted', { expirationTtl: 86400 });
+        const why = (h.issues || []).filter(i => i.severity !== 'info').map(i => i.text).slice(0, 2).join('; ');
+        await notify(`⚠️ ${svc.label}: YouTube says the ${ch === 'es' ? 'Spanish' : 'English'} stream's health is bad${why ? ': ' + why : ''}. Viewers may see buffering.`, 'youtube,health');
+      } else if (!prev) await env.STATE.put(key, 'bad1', { expirationTtl: 86400 });
+    } else if (prev === 'bad1') await env.STATE.delete(key);
+    out.push(ch + ' ' + h.status);
+  }
+  return out.join(', ') || 'not connected';
+}
+
+// ---------- Monday digest (9:00 am): last week's services and what this week needs ----------
+async function checkDigest(env, ts) {
+  const now = denverClock(ts);
+  if (now.day !== 1 || now.min !== 9 * 60) return 'nothing due';
+  const today = denverDate(ts), weekAgo = S.addDays(today, -7), twoAgo = S.addDays(today, -14);
+  const hist = JSON.parse(await env.STATE.get('history') || '[]');
+  const last = hist.filter(h => h.date >= weekAgo && h.date < today), prev = hist.filter(h => h.date >= twoAgo && h.date < weekAgo);
+  const lines = [];
+  if (last.length) {
+    const svcLines = last.slice().reverse().map(h => {
+      const p = prev.find(x => x.label === h.label);
+      const diff = h.peakViewers && p && p.peakViewers ? h.peakViewers - p.peakViewers : null;
+      return `${h.label} ${h.peakViewers || '?'}${diff === null ? '' : diff >= 0 ? ' (up ' + diff + ')' : ' (down ' + (-diff) + ')'}`;
+    });
+    lines.push('Peak YouTube viewers: ' + svcLines.join(', ') + '.');
+    const issues = last.filter(h => !h.ok);
+    lines.push(issues.length ? 'Needed attention: ' + issues.map(h => h.label + (h.switches ? ' (OBS backup)' : h.bothDownMin ? ' (outage)' : h.alerts ? ' (' + h.alerts + ' alert' + (h.alerts > 1 ? 's' : '') + ')' : '')).join(', ') + '.' : 'Every service ran clean.');
+  } else lines.push('No services recorded last week.');
+  const prep = await prepJson();
+  const up = [];
+  for (let d = 0; d < 7; d++) {
+    const date = S.addDays(today, d);
+    for (const s of S.servicesOn(SCHED || S.FALLBACK, date)) {
+      const row = prep && (prep.services || []).find(x => x.key === s.key && x.date === date);
+      up.push(`${s.short}${s.replay ? ' replay' : ''}${row && row.status === 'Ready' ? '' : ' (needs info)'}`);
+    }
+  }
+  lines.push('This week: ' + (up.length ? up.join(', ') : 'no services scheduled') + '.');
+  await notify('📊 Weekly stream digest\n' + lines.join('\n'), 'digest', { Priority: 'low' });
+  return 'sent';
+}
+
 export default {
   // Runs every minute: renew the Restream sign-in when needed; heartbeat check every 5 minutes.
   async scheduled(event, env, ctx) {
@@ -912,7 +1056,9 @@ export default {
     if (env.STATE) jobs.push(trackService(env, event.scheduledTime || Date.now()));
     if (env.STATE) jobs.push(writeHistory(env, event.scheduledTime || Date.now()));
     const ts = event.scheduledTime || Date.now();
-    if (env.STATE) jobs.push(checkFeed(env, ts));
+    LATEST = undefined;
+    if (env.STATE) jobs.push(checkFeed(env, ts), checkAudio(env, ts), checkDeferred(env, ts), checkDigest(env, ts));
+    if (env.STATE && env.YT_CLIENT_ID) jobs.push(checkYtHealth(env, ts));
     jobs.push(checkHealthArrived(env, ts));
     if (env.STATE) jobs.push(checkSetup(env, ts));
     if (env.STATE && env.YT_CLIENT_ID) jobs.push(checkSpanishCreate(env, ts), checkArchives(env, ts));
