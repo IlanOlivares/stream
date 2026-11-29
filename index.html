@@ -99,6 +99,7 @@
   .node .state { margin-left: auto; font-size: .8rem; font-weight: 600; color: var(--ink-3); white-space: nowrap; }
   .node .sub { color: var(--ink-2); font-size: .84rem; margin-top: 3px; min-height: 1.3em; overflow-wrap: anywhere; }
   .node.on .dot { background: var(--ok); } .node.on .state { color: var(--ok); }
+  .node.on.warnfeed .dot { background: var(--warn); } .node.on.warnfeed .state { color: var(--warn); }
   .node.rec .dot { background: var(--tally); } .node.rec .state { color: var(--tally); }
   .node.bad { border-color: rgba(242,169,59,.5); } .node.bad .dot { background: var(--warn); } .node.bad .state { color: var(--warn); }
   .node.hub { padding: 18px; text-align: left; border-color: var(--line-2); }
@@ -510,6 +511,12 @@
     if (offs.length) { var on_ = document.createElement('div'); on_.className = 'offline-note'; on_.textContent = (offs.length === rs.channels.length ? 'None selected. Off: ' : 'Off: ') + offs.join(', '); box.appendChild(on_); }
     renderHub();
   }
+  // Which feed Restream is using, as worked out by the cloud worker: 'primary', 'backup', or null when unknown.
+  function feedNow() {
+    var f = rs && rs.feed;
+    if (!f || f.date !== denverDateStr(0) || (f.state !== 'primary' && f.state !== 'backup')) return null;
+    return f.state;
+  }
   function renderHub() {
     var hub = $('t-hub');
     if (!rs) { setTile('t-hub', '', '—', 'Waiting for first report'); drawWires(); return; }
@@ -517,7 +524,10 @@
     if (!rs.ok || stale5) { setTile('t-hub', 'bad', stale5 ? 'No update' : 'Can\'t read', 'Destination status unavailable'); drawWires(); return; }
     var on = rs.channels.filter(function (c) { return c.enabled; }).length, n = rs.channels.length;
     var feeding = live && !stale && ($('t-atem').classList.contains('on') || $('t-obs').classList.contains('on'));
-    setTile('t-hub', feeding ? 'on' : '', feeding ? 'Receiving' : 'Standby', on + ' of ' + n + ' destinations selected' + (rs.event && rs.event.title ? ' for ' + rs.event.title.replace(/^#ChurchOnline \| | \| Abundant Church$/g, '') : ''));
+    var fd = feedNow(), dests = on + ' of ' + n + ' destinations selected' + (rs.event && rs.event.title ? ' for ' + rs.event.title.replace(/^#ChurchOnline \| | \| Abundant Church$/g, '') : '');
+    var sub = feeding && fd === 'primary' ? 'Receiving the ATEM (primary). ' + dests
+      : feeding && fd === 'backup' ? 'On the OBS backup since ' + fmtTs(rs.feed.since) + '. ' + dests : dests;
+    setTile('t-hub', feeding ? (fd === 'backup' ? 'on warnfeed' : 'on') : '', feeding ? (fd === 'backup' ? 'On backup' : 'Receiving') : 'Standby', sub);
     drawWires();
   }
 
@@ -534,7 +544,9 @@
     }
     ['t-atem', 't-obs'].forEach(function (id) {
       var el = $(id), r = rel(el.getBoundingClientRect());
-      curve({ x: r.r, y: r.y }, { x: h.l, y: h.y }, live && !stale && el.classList.contains('on'));
+      // Only the feed Restream is actually using gets a live wire (when the worker knows it).
+      var fd = feedNow(), using = fd === 'primary' ? 't-atem' : fd === 'backup' ? 't-obs' : null;
+      curve({ x: r.r, y: r.y }, { x: h.l, y: h.y }, live && !stale && el.classList.contains('on') && (!using || using === id));
     });
     var feeding = $('t-hub').classList.contains('on');
     document.querySelectorAll('#rs-tiles .node').forEach(function (el) {
@@ -767,6 +779,7 @@
         if (missing.length) problems.push(missing.join(', ') + (missing.length > 1 ? ' are' : ' is') + ' off in Restream. ' + (m < a.s.start - 10 ? 'Turn ' + (missing.length > 1 ? 'them' : 'it') + ' on before Go Live' : 'Viewers there can\'t see the stream'));
       }
     }
+    if (live && !stale && feedNow() === 'backup') problems.push('Restream is on the OBS backup since ' + fmtTs(rs.feed.since) + '. Viewers are fine; once the ATEM is streaming, hold Return to ATEM in Companion to switch back');
     if (live && !stale && yt && yt.ok && yt.configured && yt.inWindow && !yt.live && rs && rs.ok) {
       var ytSel = rs.channels.some(function (c) { return /youtube/i.test(c.platform) && c.enabled; });
       if (ytSel && a.current && m >= a.s.start + 2) problems.push('YouTube isn\'t showing the stream. Check Restream\'s YouTube destination');
