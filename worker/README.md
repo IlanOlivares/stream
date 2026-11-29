@@ -13,8 +13,16 @@ Runs every minute. It watches, alerts and turns Restream destinations off. It ne
   week's Spanish stream) isn't live. Only asks YouTube during service windows.
 - **Restart reminder:** 9:00 am on the day of an evening service, 9:00 pm the night before a morning one, if the
   church Mac hasn't restarted in 24 hours.
-- **Service history and summary:** 10 minutes after each service, a history entry (status page) and a short
-  summary to the phone.
+- **Service history and summary:** 10 minutes after each service (later if it was extended and still live), a
+  history entry (status page, last 200 kept) and a short summary to the phone.
+- **Silent audio:** during a service, one alert when Companion reports 60 s of silence on the English program
+  audio (`aud_en`) or the interpreter's mic (`aud_es`), and an all-clear when sound returns.
+- **YouTube health:** every 5 minutes during a service, YouTube's own stream health for each channel; alerts after
+  two bad readings in a row. Also shown on the status page.
+- **Extended services:** when Companion's Extend button has pushed the end (`end_until`), destination turn-off waits
+  until the stream has actually stopped.
+- **Monday digest:** 9:00 am Monday, last week's peak viewers (vs the week before), anything that needed attention,
+  and which of this week's services still need info.
 - **Which feed is on air:** follows Restream's failover rules from Companion's reports (ATEM primary, OBS backup;
   Restream stays on the backup until OBS's stream stops). Alerts on a switch to the backup, when the ATEM is back
   but Restream is still on the backup (press Return to ATEM in Companion), and when it's back on the ATEM.
