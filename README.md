@@ -17,9 +17,19 @@ lives in the "Abundant Livestream Runbook" doc.
 Both ntfy topics are reserved: anyone can read, only the owner's account can post.
 No stream keys or passwords are stored in this repo.
 
-## Service times live in four places
+## Service times live in one place: `schedule.json`
 
-A time change means updating all four: Companion's triggers (the real schedule), `worker/src/index.js`
-(`SERVICES`, `DEST_CHECKS`, `YT_WINDOWS`, `YT_CHECKS`, `RESTART_REMINDERS`), `index.html` (`SERVICES`), and the
-Watch & Connect block on the church website. For a one-off day without a service, add the date to the worker's
-`SKIP_DATES` and pause Companion's triggers for that day.
+`schedule.json` is the one schedule. The cloud worker, this status page and the church website's Watch & Connect
+block all read it (the logic is in `worker/src/schedule.js`), so a holiday or special service is one edit here:
+
+- **Skip a usual service:** add `{ "date": "YYYY-MM-DD", "key": "wed" }` to `skip`.
+- **Add a one-off:** add `{ "date": "YYYY-MM-DD", "key": "fri", "start": "19:00", "end": "21:00", "label": "…", "spanish": true }`
+  to `extra` (an extra with the same key as a usual service replaces it that day).
+- **Change a usual time:** edit `weekly`.
+
+Companion's triggers still have to be changed by hand to match (Companion can't read the file). The worker
+checks: if Companion's Health Check doesn't arrive 5 minutes after it's due, it alerts.
+
+From the schedule the worker works out every check (Check = start − 30, Go = start − 10, Live Check, End, KTSM off
+after the 9:00, all destinations off 10 minutes after the day's last service, restart reminders, the day-before
+check). `GET /schedule/today` on the worker shows what it worked out for today.

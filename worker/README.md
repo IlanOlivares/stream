@@ -11,13 +11,30 @@ Runs every minute. It watches, alerts and turns Restream destinations off. It ne
   Scheduled events such as the Saturday replay are left alone.
 - **YouTube:** two minutes after each Live Check, alerts if the English channel (and, when there is one, the
   week's Spanish stream) isn't live. Only asks YouTube during service windows.
-- **Restart reminder:** Wednesday 9:00 am and Saturday 9:00 pm if the church Mac hasn't restarted in 24 hours.
-- **Service history:** a summary 10 minutes after each service, shown on the status page.
-- `SKIP_DATES` switches every check off for a listed date.
+- **Restart reminder:** 9:00 am on the day of an evening service, 9:00 pm the night before a morning one, if the
+  church Mac hasn't restarted in 24 hours.
+- **Service history and summary:** 10 minutes after each service, a history entry (status page) and a short
+  summary to the phone.
+- **Which feed is on air:** follows Restream's failover rules from Companion's reports (ATEM primary, OBS backup;
+  Restream stays on the backup until OBS's stream stops). Alerts on a switch to the backup, when the ATEM is back
+  but Restream is still on the backup (press Return to ATEM in Companion), and when it's back on the ATEM.
+- **Health Check arrival:** 5 minutes after each Health Check time, alerts if Companion's message didn't arrive
+  (its triggers may not match `schedule.json`).
+- **Day-before check:** 8:00 pm the night before each service day (noon on a replay-only Saturday): Subsplash
+  marked done in prep.json, both permanent links (followed through their share links), Restream title and
+  destinations, the Spanish YouTube event (Auto-start/Auto-stop). Rechecked at noon on the day if anything was missing.
+- **Spanish YouTube event:** noon the day before each service with Spanish, creates the broadcast on Abundant
+  Español if missing (title from prep.json, Auto-start and Auto-stop on, same reusable stream key as last time).
+- **Archives:** 15 minutes after the day's last service, unlists that day's earlier live recordings on the English
+  channel; the last one is unlisted once the edited upload appears.
+- All times come from `schedule.json` (see the repo README).
 
-Routes: `/restream/status`, `/youtube/status`, `/history` (read by the status page); `/restream/test`,
-`/youtube/test`, `/ntfy-check`, `/` (diagnostics, change nothing); `/restream/connect` (only works while the
-worker has no working Restream sign-in).
+Routes: `/restream/status` (includes the feed), `/youtube/status`, `/history`, `/feed` (read by the status page);
+`/schedule/today`, `/setup/check?date=YYYY-MM-DD` (dry run of the day-before check, sends nothing),
+`/youtube/spanish?date=…&key=…` (the Spanish event; `create=1` makes it if missing), `/youtube/connected`;
+`/restream/test`, `/youtube/test`, `/ntfy-check`, `/` (diagnostics, change nothing); `/restream/connect` and
+`/youtube/connect?ch=en|es` (only work while that sign-in is missing).
 
 Secrets (Cloudflare → Settings → Variables and Secrets): `RESTREAM_CLIENT_ID`, `RESTREAM_CLIENT_SECRET`,
-`NTFY_TOKEN`, `YOUTUBE_API_KEY`. State is kept in the `STATE` KV namespace.
+`NTFY_TOKEN`, `YOUTUBE_API_KEY`, `YT_CLIENT_ID`, `YT_CLIENT_SECRET` (Google sign-in for managing the two
+YouTube channels). State is kept in the `STATE` KV namespace.
