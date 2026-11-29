@@ -307,6 +307,7 @@
   <footer>Phone alerts are the primary notice. This page updates every minute during services and every 15 minutes otherwise.</footer>
 </div>
 
+<script src="worker/src/schedule.js"></script>
 <script>
 (function () {
   var STATUS_TOPIC = 'abundant-status-m4p8w2';
@@ -316,62 +317,20 @@
   var NTFY = 'https://ntfy.sh/';
   var TZ = 'America/Denver';
 
-  function hm(h, m) { return h * 60 + m; }
-  var SERVICES = [
-    { day: 0, start: hm(9,0), end: hm(10,25), label: 'Sunday 9:00 am', key: 'sun9', spanish: true, steps: [
-      [hm(8,30), 'Health check', 'Encoders connected, Restream destinations on, disk space'],
-      [hm(8,50), 'Go live', 'ATEM streams, OBS records; OBS backup streams a minute later'],
-      [hm(8,52), 'Spanish go live', 'Reload the Restream pull, Spanish stream starts at 8:55'],
-      [hm(9,0), 'Live check', 'Everything streaming and recording'],
-      [hm(10,25), 'End', 'Fade to still, stop everything'],
-      [hm(10,30), 'KTSM off', 'The cloud worker turns KTSM off in Restream']] },
-    { day: 0, start: hm(10,45), end: hm(12,10), label: 'Sunday 10:45 am', key: 'sun1045', spanish: false, steps: [
-      [hm(10,15), 'Health check', 'Encoders connected, Restream destinations on, disk space'],
-      [hm(10,35), 'Go live', 'ATEM streams, OBS records; OBS backup streams a minute later'],
-      [hm(10,40), 'Live check', 'Everything streaming and recording'],
-      [hm(12,10), 'End', 'Fade to still, stop streaming and recording']] },
-    { day: 0, start: hm(12,30), end: hm(14,0), label: 'Sunday 12:30 pm', key: 'sun1230', spanish: false, steps: [
-      [hm(12,0), 'Health check', 'Encoders connected, Restream destinations on, disk space'],
-      [hm(12,20), 'Go live', 'ATEM streams, OBS records; OBS backup streams a minute later'],
-      [hm(12,25), 'Live check', 'Everything streaming and recording'],
-      [hm(14,0), 'End', 'Fade to still, stop streaming and recording'],
-      [hm(14,5), 'Wrap-up', 'Confirm everything stopped'],
-      [hm(14,10), 'Destinations off', 'The cloud worker turns all Restream destinations off']] },
-    { day: 3, start: hm(18,30), end: hm(20,0), label: 'Wednesday 6:30 pm', key: 'wed', spanish: true, skip: ['2026-11-25'], steps: [
-      [hm(18,0), 'Health check', 'Encoders connected, Restream destinations on, disk space'],
-      [hm(18,20), 'Go live', 'ATEM streams, OBS records; OBS backup streams a minute later'],
-      [hm(18,22), 'Spanish go live', 'Reload the Restream pull, Spanish stream starts at 6:25'],
-      [hm(18,30), 'Live check', 'Everything streaming and recording'],
-      [hm(20,0), 'End', 'Fade to still, stop everything'],
-      [hm(20,5), 'Wrap-up', 'Confirm everything stopped'],
-      [hm(20,10), 'Destinations off', 'The cloud worker turns all Restream destinations off']] },
-    { day: 6, start: hm(17,0), end: hm(18,30), label: 'Saturday 5:00 pm replay', key: 'sat', spanish: false, replay: true, skip: ['2026-11-28'], steps: [
-      [hm(16,50), 'Replay starts', 'Restream plays Wednesday\'s recording'],
-      [hm(17,0), 'Service time', 'Replay is on air'],
-      [hm(18,30), 'Replay ends', 'Turn Restream destinations off afterward']] },
-    // One-off: Thanksgiving week (no Wednesday service; Thursday morning service, replayed Saturday)
-    { day: 4, start: hm(9,0), end: hm(11,0), label: 'Thanksgiving Thursday 9:00 am', key: 'thu', spanish: true, only: '2026-11-26', steps: [
-      [hm(8,30), 'Health check', 'Encoders connected, Restream destinations on, disk space'],
-      [hm(8,50), 'Go live', 'ATEM streams, OBS records; OBS backup streams a minute later'],
-      [hm(8,52), 'Spanish go live', 'Reload the Restream pull, Spanish stream starts at 8:55'],
-      [hm(9,0), 'Live check', 'Everything streaming and recording'],
-      [hm(11,0), 'End', 'Fade to still, stop everything'],
-      [hm(11,5), 'Wrap-up', 'Confirm everything stopped'],
-      [hm(11,10), 'Destinations off', 'The cloud worker turns all Restream destinations off']] },
-    { day: 6, start: hm(17,0), end: hm(19,0), label: 'Saturday 5:00 pm replay', key: 'sat', spanish: false, replay: true, only: '2026-11-28', steps: [
-      [hm(16,50), 'Replay starts', 'Restream plays Thursday\'s recording (about 2 h 10 min)'],
-      [hm(17,0), 'Service time', 'Replay is on air'],
-      [hm(19,0), 'Replay ends', 'Turn Restream destinations off afterward']] },
-    // One-off: ONE Sisterhood Holidazzle special service
-    { day: 5, start: hm(19,0), end: hm(21,0), label: 'Holidazzle Friday 7:00 pm', key: 'fri', spanish: true, only: '2026-12-04', steps: [
-      [hm(18,30), 'Health check', 'Encoders connected, Restream destinations on, disk space'],
-      [hm(18,50), 'Go live', 'ATEM streams, OBS records; OBS backup streams a minute later'],
-      [hm(18,52), 'Spanish go live', 'Reload the Restream pull, Spanish stream starts at 6:55'],
-      [hm(19,0), 'Live check', 'Everything streaming and recording'],
-      [hm(21,0), 'End', 'Fade to still, stop everything'],
-      [hm(21,5), 'Wrap-up', 'Confirm everything stopped'],
-      [hm(21,10), 'Destinations off', 'The cloud worker turns all Restream destinations off']] }
-  ];
+  // Service times come from schedule.json (the same file the cloud worker and the website block read), worked out
+  // by worker/src/schedule.js. Until it loads, the usual week built into schedule.js is used.
+  var SCHED = AbundantSchedule.FALLBACK, SERVICES = [];
+  function buildServices() {
+    SERVICES = [];
+    for (var d = -1; d <= 14; d++) {
+      var date = denverDateStr(d);
+      AbundantSchedule.servicesOn(SCHED, date).forEach(function (s) {
+        SERVICES.push({ day: s.day, start: s.start, end: s.end, label: s.label, key: s.key, spanish: s.spanish, ktsm: s.ktsm, replay: s.replay, only: date,
+          steps: AbundantSchedule.timeline(s).map(function (t) { return [t[0], t[1], t[2]]; }) });
+      });
+    }
+  }
+  buildServices();
   // Does service s happen daysAway days from today? Dated entries only on their date; weekly ones unless skipped.
   function occurs(s, daysAway) { var d = denverDateStr(daysAway); return s.only ? s.only === d : !(s.skip || []).includes(d); }
 
@@ -763,6 +722,11 @@
       es.onmessage = function (ev) { try { var j = JSON.parse(ev.data); if (j.event === 'message') handler(j); } catch (e) {} };
     });
   }
+  function loadSchedule() {
+    fetch('schedule.json', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
+      if (AbundantSchedule.valid(j)) SCHED = j;
+    }).catch(function () {}).finally(function () { buildServices(); tick(); renderPrep(); renderLinks(); });
+  }
   function loadPrep() {
     fetch('prep.json', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
       prep = d; renderPrep(); renderLinks(); renderHero(); renderRun();
@@ -798,7 +762,7 @@
       if (!rs.ok || rsOld) problems.push('Restream status ' + (rsOld ? 'hasn\'t updated for ' + ago(rsTime).replace(' ago', '') : 'can\'t be read'));
       else if (a.current && !a.s.replay && m >= a.s.steps[0][0] && m < a.s.end) {
         var need = { YouTube: function (c) { return /youtube/i.test(c.platform); }, Facebook: function (c) { return /^facebook$/i.test(c.platform); }, Subsplash: function (c) { return /subsplash/i.test(c.name); } };
-        if (a.s.key === 'sun9') need.KTSM = function (c) { return /ktsm/i.test(c.name); };
+        if (a.s.ktsm) need.KTSM = function (c) { return /ktsm/i.test(c.name); };
         var missing = Object.keys(need).filter(function (k) { return !rs.channels.some(function (c) { return need[k](c) && c.enabled; }); });
         if (missing.length) problems.push(missing.join(', ') + (missing.length > 1 ? ' are' : ' is') + ' off in Restream. ' + (m < a.s.start - 10 ? 'Turn ' + (missing.length > 1 ? 'them' : 'it') + ' on before Go Live' : 'Viewers there can\'t see the stream'));
       }
@@ -821,7 +785,7 @@
     document.title = (problems.length ? '⚠ ' + problems.length + ' · ' : (live ? '● On air · ' : '')) + 'Abundant Stream';
   }
   function tick() { renderStatus(); renderEquipment(); renderHero(); renderRun(); renderVerdict(); }
-  tick(); renderFeed(); renderRestream(); loadPrep();
+  tick(); renderFeed(); renderRestream(); loadPrep(); loadSchedule(); setInterval(loadSchedule, 10 * 60000);
   load(STATUS_TOPIC, handleStatus);
   load(ALERT_TOPIC, handleAlert);
   loadRestream(); setInterval(loadRestream, 60000);

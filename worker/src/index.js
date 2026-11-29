@@ -248,24 +248,59 @@ async function restreamStatus(req, env, ctx) {
   return res;
 }
 
-// ---------- Services (Mountain time, minutes after midnight) and dates with no service ----------
-// SKIP_DATES: days the usual service doesn't happen (holidays). Every cloud check skips them.
-const SKIP_DATES = ['2026-11-25']; // no Wednesday service Thanksgiving week (Thursday morning service instead)
-// One-off services: entries with `only: 'YYYY-MM-DD'` apply on that date alone (they ignore SKIP_DATES).
-const THANKSGIVING = '2026-11-26';
-const HOLIDAZZLE = '2026-12-04'; // ONE Sisterhood Holidazzle special service, Fri 7:00 pm
-const SERVICES = [
-  { day: 0, start: 540, end: 625, label: 'Sun 9:00', key: 'sun9', spanish: true },
-  { day: 0, start: 645, end: 730, label: 'Sun 10:45', key: 'sun1045' },
-  { day: 0, start: 750, end: 840, label: 'Sun 12:30', key: 'sun1230' },
-  { day: 3, start: 1110, end: 1200, label: 'Wed 6:30', key: 'wed', spanish: true },
-  { day: 4, start: 540, end: 660, label: 'Thu 9:00', key: 'thu', spanish: true, only: THANKSGIVING },
-  { day: 5, start: 1140, end: 1260, label: 'Fri 7:00', key: 'fri', spanish: true, only: HOLIDAZZLE },
-];
+// ---------- Services: all times come from the shared schedule (schedule.json in the repo) ----------
+// The worker reads https://ilanolivares.github.io/stream/schedule.json (cached 5 min; last good copy kept in KV;
+// the usual week built into schedule.js if both are missing) and works out each day's checks from it.
+import './schedule.js';
+const S = globalThis.AbundantSchedule;
+const PAGES = 'https://ilanolivares.github.io/stream/';
+let SCHED = null, SCHED_AT = 0;
+async function loadSchedule(env) {
+  if (SCHED && Date.now() - SCHED_AT < 5 * 60000) return SCHED;
+  try {
+    const r = await fetch(PAGES + 'schedule.json?m=' + Math.floor(Date.now() / 300000), { signal: AbortSignal.timeout(5000) });
+    const j = r.ok ? await r.json() : null;
+    if (S.valid(j)) {
+      SCHED = j; SCHED_AT = Date.now();
+      const txt = JSON.stringify(j);
+      if (env.STATE && txt !== await env.STATE.get('sched_last')) await env.STATE.put('sched_last', txt);
+      return j;
+    }
+  } catch {}
+  try { const k = env.STATE && await env.STATE.get('sched_last'); if (k) { SCHED = JSON.parse(k); SCHED_AT = Date.now() - 4 * 60000; return SCHED; } } catch {}
+  return S.FALLBACK;
+}
+// Today's checks, rebuilt from the schedule on every run (see plan()).
+let SERVICES = [], YT_WINDOWS = [], YT_CHECKS = [], DEST_CHECKS = [], RESTART_REMINDERS = [], TODAY = [];
 function denverDate(ts) { return new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ts)); }
-function skipped(ts) { return SKIP_DATES.includes(denverDate(ts)); }
-// True when a schedule entry applies on this date: weekly entries unless the date is skipped; dated entries only on their date.
-function applies(x, ts) { return x.only ? x.only === denverDate(ts) : !skipped(ts); }
+// Every check below is built for today's date only, so "applies" is always true; kept so each check reads the same.
+function applies() { return true; }
+// Build today's checks from the schedule (runbook master timeline: Check = T-30, Go = T-10, Live Check, End,
+// KTSM off after the 9:00, everything off 10 minutes after the day's last service).
+const YT = c => /youtube/i.test(c.platform);
+const FB = c => /^facebook$/i.test(c.platform);
+const SUB = c => /subsplash/i.test(c.name);
+const KTSM = c => /ktsm/i.test(c.name);
+function plan(ts) {
+  const date = denverDate(ts), day = S.weekday(date), sched = SCHED || S.FALLBACK;
+  TODAY = S.servicesOn(sched, date);
+  const live = TODAY.filter(s => !s.replay);
+  SERVICES = live.map(s => ({ day, start: s.start, end: s.end, label: s.short, key: s.key, spanish: s.spanish, ktsm: s.ktsm, last: s.last, liveCheck: s.liveCheck, full: s.label }));
+  YT_WINDOWS = TODAY.map(s => [day, s.start - 10, s.end]);
+  YT_CHECKS = TODAY.map(s => ({ day, min: (s.replay ? s.start : s.liveCheck) + 2, label: s.replay ? s.short + ' replay' : s.short }));
+  DEST_CHECKS = [];
+  for (const s of live) {
+    const on = { YouTube: YT, Facebook: FB, Subsplash: SUB };
+    if (s.ktsm) on.KTSM = KTSM;
+    DEST_CHECKS.push({ day, min: s.start - 30, label: s.short, pre: S.clock(s.start - 10), on });
+    DEST_CHECKS.push({ day, min: s.liveCheck, label: s.short, on });
+    if (s.ktsm && !s.last) DEST_CHECKS.push({ day, min: s.end + 2, alertAt: s.end + 5, until: s.end + 9, label: s.short, off: { KTSM }, remove: 'listed' });
+    if (s.last) DEST_CHECKS.push({ day, min: s.end + 10, until: s.end + 20, label: s.oneOff ? s.label : S.DAY_NAMES[day], off: { YouTube: YT, Facebook: FB, Subsplash: SUB, KTSM }, remove: 'all' });
+  }
+  const r = S.restartReminder(sched, date);
+  RESTART_REMINDERS = r ? [{ day, min: r.min, msg: '🔄 Restart the church Mac before ' + (r.when === 'tonight' ? "tonight's " + S.clock(r.service.start) + ' service'
+    : r.service.day === 0 ? "Sunday's services" : "tomorrow's " + S.clock(r.service.start) + ' service') + ' (it hasn\'t restarted in {up}). Apple menu → Restart, with "Reopen windows" unchecked.' }] : [];
+}
 async function statusSeries(since) {
   const out = [];
   for (const m of await poll(STATUS_TOPIC, since)) { try { out.push({ time: m.time, j: JSON.parse(m.message) }); } catch {} }
@@ -278,7 +313,6 @@ const obsOn = j => !!j.obs_stream && j.obs_stream !== 'Off-Air';
 // Only asks YouTube during service windows. One search (100 quota units, at most every 5 min) finds the live
 // video; after that a 1-unit lookup confirms it is still live. Daily quota is 10,000 units.
 const YT_CHANNEL = 'UCOVPztRFN8bXFYhak1j7KkQ';
-const YT_WINDOWS = [[0, 530, 625], [0, 635, 730], [0, 740, 840], [3, 1100, 1200], [6, 1010, 1110], [4, 530, 660, THANKSGIVING], [6, 1010, 1145, '2026-11-28'], [5, 1130, 1260, HOLIDAZZLE]]; // Nov 28 replays Thursday's longer service
 async function ytGet(env, path) {
   const r = await fetch('https://www.googleapis.com/youtube/v3/' + path + '&key=' + env.YOUTUBE_API_KEY, { signal: AbortSignal.timeout(8000) });
   const j = await r.json().catch(() => ({}));
@@ -415,12 +449,6 @@ async function youtubeAuthRoute(req, env, path) {
 }
 
 // Two minutes after each Live Check: alert if YouTube still isn't showing the stream.
-const YT_CHECKS = [
-  { day: 0, min: 9 * 60 + 2, label: 'Sun 9:00' }, { day: 0, min: 10 * 60 + 42, label: 'Sun 10:45' },
-  { day: 0, min: 12 * 60 + 27, label: 'Sun 12:30' }, { day: 3, min: 18 * 60 + 32, label: 'Wed 6:30' },
-  { day: 4, min: 9 * 60 + 2, label: 'Thu 9:00', only: THANKSGIVING },
-  { day: 5, min: 19 * 60 + 2, label: 'Fri 7:00', only: HOLIDAZZLE },
-];
 async function checkYouTube(env, ts) {
   const now = denverClock(ts);
   const c = YT_CHECKS.find(x => x.day === now.day && x.min === now.min && applies(x, ts));
@@ -438,35 +466,7 @@ async function checkYouTube(env, ts) {
 }
 
 // ---------- Restream destination checks (alerts only when something is wrong) ----------
-// Times are Mountain. "on" = these must be on; "off" = these must be off.
-const YT = c => /youtube/i.test(c.platform);
-const FB = c => /^facebook$/i.test(c.platform);
-const SUB = c => /subsplash/i.test(c.name);
-const KTSM = c => /ktsm/i.test(c.name);
-const DEST_CHECKS = [
-  // 30 min before each service (Health Check time): heads-up while there's still time before Go Live.
-  { day: 0, min: 8 * 60 + 30, label: 'Sun 9:00', pre: '8:50', on: { YouTube: YT, Facebook: FB, Subsplash: SUB, KTSM } },
-  { day: 0, min: 10 * 60 + 15, label: 'Sun 10:45', pre: '10:35', on: { YouTube: YT, Facebook: FB, Subsplash: SUB } },
-  { day: 0, min: 12 * 60, label: 'Sun 12:30', pre: '12:20', on: { YouTube: YT, Facebook: FB, Subsplash: SUB } },
-  { day: 3, min: 18 * 60, label: 'Wed 6:30', pre: '6:20', on: { YouTube: YT, Facebook: FB, Subsplash: SUB } },
-  { day: 0, min: 9 * 60, label: 'Sun 9:00', on: { YouTube: YT, Facebook: FB, Subsplash: SUB, KTSM } },
-  // KTSM comes off at 10:30: after the 9:00 service stops (10:25) and before the 10:45 Go Live (10:35).
-  // First try at 10:27 (the stream stops by 10:26), retried every minute to 10:34; alert at 10:30 if it's still on.
-  { day: 0, min: 10 * 60 + 27, alertAt: 10 * 60 + 30, until: 10 * 60 + 34, label: 'Sun 9:00', off: { KTSM }, remove: 'listed' },
-  { day: 0, min: 10 * 60 + 40, label: 'Sun 10:45', on: { YouTube: YT, Facebook: FB, Subsplash: SUB } },
-  { day: 0, min: 12 * 60 + 25, label: 'Sun 12:30', on: { YouTube: YT, Facebook: FB, Subsplash: SUB } },
-  { day: 0, min: 14 * 60 + 10, until: 14 * 60 + 20, label: 'Sunday', off: { YouTube: YT, Facebook: FB, Subsplash: SUB, KTSM }, remove: 'all' },
-  { day: 3, min: 18 * 60 + 30, label: 'Wed 6:30', on: { YouTube: YT, Facebook: FB, Subsplash: SUB } },
-  { day: 3, min: 20 * 60 + 10, until: 20 * 60 + 20, label: 'Wednesday', off: { YouTube: YT, Facebook: FB, Subsplash: SUB, KTSM }, remove: 'all' },
-  // Thanksgiving Thursday 9:00-11:00 (one-off): no KTSM.
-  { day: 4, min: 8 * 60 + 30, label: 'Thu 9:00', pre: '8:50', on: { YouTube: YT, Facebook: FB, Subsplash: SUB }, only: THANKSGIVING },
-  { day: 4, min: 9 * 60, label: 'Thu 9:00', on: { YouTube: YT, Facebook: FB, Subsplash: SUB }, only: THANKSGIVING },
-  { day: 4, min: 11 * 60 + 10, until: 11 * 60 + 20, label: 'Thanksgiving service', off: { YouTube: YT, Facebook: FB, Subsplash: SUB, KTSM }, remove: 'all', only: THANKSGIVING },
-  // Holidazzle Friday 7:00-9:00 pm (one-off): no KTSM.
-  { day: 5, min: 18 * 60 + 30, label: 'Fri 7:00', pre: '6:50', on: { YouTube: YT, Facebook: FB, Subsplash: SUB }, only: HOLIDAZZLE },
-  { day: 5, min: 19 * 60, label: 'Fri 7:00', on: { YouTube: YT, Facebook: FB, Subsplash: SUB }, only: HOLIDAZZLE },
-  { day: 5, min: 21 * 60 + 10, until: 21 * 60 + 20, label: 'Holidazzle service', off: { YouTube: YT, Facebook: FB, Subsplash: SUB, KTSM }, remove: 'all', only: HOLIDAZZLE },
-];
+// The checks themselves are built each run by plan() from the shared schedule.
 function denverClock(ts) {
   const p = new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'short', hour: 'numeric', minute: 'numeric', hour12: false }).formatToParts(new Date(ts));
   const g = t => p.find(x => x.type === t).value;
@@ -599,12 +599,6 @@ async function writeHistory(env, ts) {
 
 // Restart reminders: Ilan restarts the church Mac by hand before each service day. Companion starts with the
 // Mac, so its uptime stands in for the Mac's. Reminds if the Mac hasn't restarted in the last 24 hours.
-const RESTART_REMINDERS = [
-  { day: 3, min: 9 * 60, msg: "🔄 Restart the church Mac before tonight's 6:30 service (it hasn't restarted in {up}). Apple menu → Restart, with \"Reopen windows\" unchecked." },
-  { day: 6, min: 21 * 60, msg: "🔄 Restart the church Mac before Sunday's services (it hasn't restarted in {up}). Apple menu → Restart, with \"Reopen windows\" unchecked." },
-  { day: 3, min: 21 * 60, only: '2026-11-25', msg: "🔄 Restart the church Mac before Thursday's 9:00 Thanksgiving service (it hasn't restarted in {up}). Apple menu → Restart, with \"Reopen windows\" unchecked." },
-  { day: 5, min: 9 * 60, only: HOLIDAZZLE, msg: "🔄 Restart the church Mac before tonight's 7:00 Holidazzle service (it hasn't restarted in {up}). Apple menu → Restart, with \"Reopen windows\" unchecked." },
-];
 function upText(sec) { const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600); return d ? `${d} day${d > 1 ? 's' : ''}${h ? ' ' + h + ' h' : ''}` : `${h} h`; }
 async function macUptime(ts) {
   const status = await poll(STATUS_TOPIC, '1h');
@@ -627,6 +621,7 @@ export default {
   // Runs every minute: renew the Restream sign-in when needed; heartbeat check every 5 minutes.
   async scheduled(event, env, ctx) {
     NTFY_AUTH = env.NTFY_TOKEN || null;
+    await loadSchedule(env); plan(event.scheduledTime || Date.now());
     const min = new Date(event.scheduledTime || Date.now()).getUTCMinutes();
     const jobs = [];
     if (env.STATE && env.RESTREAM_CLIENT_ID) jobs.push(refreshIfNeeded(env).then(() => checkDestinations(env, event.scheduledTime || Date.now())));
@@ -644,6 +639,7 @@ export default {
   // Visiting the worker's URL shows the current check without sending anything.
   async fetch(req, env, ctx) {
     NTFY_AUTH = env.NTFY_TOKEN || null;
+    await loadSchedule(env); plan(Date.now());
     const path = new URL(req.url).pathname;
     if (path === '/restream/status') return restreamStatus(req, env, ctx);
     if (path === '/youtube/status') return youtubeRoute(req, env, ctx);
@@ -681,3 +677,6 @@ export default {
     catch (e) { return Response.json({ error: String(e) }, { status: 502 }); }
   },
 };
+
+// For local tests only (not a route): today's plan for a given time.
+export const __test = { plan: (ts, sched) => { SCHED = sched || SCHED; plan(ts); return { SERVICES, YT_WINDOWS, YT_CHECKS, DEST_CHECKS, RESTART_REMINDERS, TODAY }; } };
