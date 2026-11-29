@@ -332,6 +332,88 @@ async function youtubeRoute(req, env, ctx) {
   ctx.waitUntil(cache.put(key, res.clone()));
   return res;
 }
+// ---------- YouTube sign-in (manage access) for the English and Spanish channels ----------
+// Secrets YT_CLIENT_ID and YT_CLIENT_SECRET (Google Cloud project "Abundant Stream", web client) live in Cloudflare only.
+// Each channel's refresh token is kept in KV (yt_tok_en, yt_tok_es). Access tokens are fetched when needed and never
+// stored, so this costs no KV writes. Connecting is refused once a channel is connected (delete the KV key to redo).
+const YT_SCOPE = 'https://www.googleapis.com/auth/youtube';
+const YT_CH = { en: 'English (ALFCVIDEO)', es: 'Spanish (Abundant Español)' };
+function ytCallbackUrl(req) { return new URL('/youtube/callback', req.url).toString(); }
+async function ytToken(env, ch) {
+  const raw = await env.STATE.get('yt_tok_' + ch);
+  if (!raw) return null;
+  const t = JSON.parse(raw);
+  const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ client_id: env.YT_CLIENT_ID, client_secret: env.YT_CLIENT_SECRET, refresh_token: t.refresh, grant_type: 'refresh_token' }), signal: AbortSignal.timeout(8000) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.access_token) {
+    if (j.error === 'invalid_grant' && !(await env.STATE.get('yt_broken_' + ch))) {
+      await env.STATE.put('yt_broken_' + ch, '1', { expirationTtl: 7 * 86400 });
+      await notify(`⚠️ YouTube sign-in for the ${YT_CH[ch]} channel expired. Delete yt_tok_${ch} in the worker's storage, then open abundant-stream.proud-base-a9ba.workers.dev/youtube/connect?ch=${ch}. Streaming is not affected.`, 'youtube,warning').catch(() => {});
+    }
+    throw new Error('YouTube sign-in (' + ch + ') failed: ' + (j.error || r.status));
+  }
+  return { access: j.access_token, channel: t.channel };
+}
+// Signed-in YouTube call for one channel. Returns parsed JSON; throws with YouTube's message on failure.
+async function ytApi(env, ch, method, path, body) {
+  const tok = await ytToken(env, ch);
+  if (!tok) throw new Error('The ' + YT_CH[ch] + ' channel is not connected yet');
+  const r = await fetch('https://www.googleapis.com/youtube/v3/' + path, { method, headers: { authorization: 'Bearer ' + tok.access, ...(body ? { 'content-type': 'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(10000) });
+  const j = r.status === 204 ? {} : await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error('YouTube ' + r.status + ' ' + ((j.error && j.error.message) || '').slice(0, 160));
+  return j;
+}
+async function youtubeAuthRoute(req, env, path) {
+  if (!env.YT_CLIENT_ID || !env.YT_CLIENT_SECRET) return html('<h2>Not set up</h2><p>Add YT_CLIENT_ID and YT_CLIENT_SECRET in Cloudflare first.</p>', 503);
+  const url = new URL(req.url);
+  if (path === '/youtube/connect') {
+    const ch = url.searchParams.get('ch');
+    if (!YT_CH[ch]) return html('<h2>Which channel?</h2><p><a style="color:#2fd27a" href="?ch=en">English (ALFCVIDEO)</a><br><a style="color:#2fd27a" href="?ch=es">Spanish (Abundant Español)</a></p>');
+    if (await env.STATE.get('yt_tok_' + ch)) return html(`<h2>${YT_CH[ch]} is already connected</h2><p><a style="color:#2fd27a" href="/youtube/connected">See what's connected</a></p>`);
+    const state = ch + '.' + crypto.randomUUID();
+    await env.STATE.put('yt_oauth_state', state, { expirationTtl: 600 });
+    const q = new URLSearchParams({ client_id: env.YT_CLIENT_ID, redirect_uri: ytCallbackUrl(req), response_type: 'code', scope: YT_SCOPE, access_type: 'offline', prompt: 'consent select_account', state });
+    return Response.redirect('https://accounts.google.com/o/oauth2/v2/auth?' + q, 302);
+  }
+  if (path === '/youtube/callback') {
+    const code = url.searchParams.get('code'), state = url.searchParams.get('state') || '';
+    if (!code) return html('<h2>Not connected</h2><p>Google sent back: ' + esc(url.searchParams.get('error') || 'nothing') + '</p>', 400);
+    if (state !== await env.STATE.get('yt_oauth_state')) return html('<h2>Link expired</h2><p>Start again from /youtube/connect.</p>', 400);
+    await env.STATE.delete('yt_oauth_state');
+    const ch = state.split('.')[0];
+    const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ client_id: env.YT_CLIENT_ID, client_secret: env.YT_CLIENT_SECRET, code, redirect_uri: ytCallbackUrl(req), grant_type: 'authorization_code' }) });
+    const j = await r.json().catch(() => ({}));
+    if (!j.refresh_token) return html('<h2>Not connected</h2><p>Google gave no long-lived sign-in (' + esc(j.error || r.status) + '). Try again.</p>', 400);
+    const me = await fetch('https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true', { headers: { authorization: 'Bearer ' + j.access_token } }).then(x => x.json()).catch(() => ({}));
+    const c = (me.items || [])[0];
+    if (!c) return html('<h2>No channel</h2><p>That Google account has no YouTube channel. Start again and pick the channel\'s account.</p>', 400);
+    if (ch === 'en' && c.id !== YT_CHANNEL) return html(`<h2>Wrong channel</h2><p>You picked “${esc(c.snippet.title)}”. For English, pick the Abundant Church (ALFCVIDEO) channel. <a style="color:#2fd27a" href="/youtube/connect?ch=en">Try again</a></p>`, 400);
+    if (ch === 'es' && c.id === YT_CHANNEL) return html('<h2>Wrong channel</h2><p>That is the English channel. For Spanish, pick Abundant Español. <a style="color:#2fd27a" href="/youtube/connect?ch=es">Try again</a></p>', 400);
+    await env.STATE.put('yt_tok_' + ch, JSON.stringify({ refresh: j.refresh_token, channel: c.id, title: c.snippet.title, at: new Date().toISOString() }));
+    await env.STATE.delete('yt_broken_' + ch);
+    return html(`<h2>Connected</h2><p>${YT_CH[ch]}: “${esc(c.snippet.title)}”.</p><p><a style="color:#2fd27a" href="/youtube/connected">See what's connected</a></p>`);
+  }
+  if (path === '/youtube/connected') {
+    const rows = [];
+    for (const ch of Object.keys(YT_CH)) {
+      const raw = await env.STATE.get('yt_tok_' + ch);
+      if (!raw) { rows.push(`<li>${YT_CH[ch]}: not connected. <a style="color:#2fd27a" href="/youtube/connect?ch=${ch}">Connect</a></li>`); continue; }
+      const t = JSON.parse(raw);
+      let check = '';
+      try {
+        if (ch === 'es') { const s = await ytApi(env, 'es', 'GET', 'liveStreams?part=snippet,cdn&mine=true&maxResults=10'); check = (s.items || []).map(x => esc(x.snippet.title) + ' (reusable stream)').join(', ') || 'no stream keys found'; }
+        else { await ytApi(env, 'en', 'GET', 'channels?part=id&mine=true'); check = 'sign-in works'; }
+      } catch (e) { check = 'error: ' + esc(e.message); }
+      rows.push(`<li>${YT_CH[ch]}: “${esc(t.title)}”, connected ${esc(t.at.slice(0, 10))}. ${check}</li>`);
+    }
+    return html('<h2>YouTube connections</h2><ul>' + rows.join('') + '</ul>');
+  }
+  return html('<h2>Not found</h2>', 404);
+}
+
 // Two minutes after each Live Check: alert if YouTube still isn't showing the stream.
 const YT_CHECKS = [
   { day: 0, min: 9 * 60 + 2, label: 'Sun 9:00' }, { day: 0, min: 10 * 60 + 42, label: 'Sun 10:45' },
@@ -573,6 +655,10 @@ export default {
       if (h) { try { const j = await ytGet(env, 'channels?part=snippet&forHandle=' + encodeURIComponent(h)); return Response.json({ handle: h, found: (j.items || []).map(c => ({ id: c.id, title: c.snippet.title })) }); } catch (e) { return Response.json({ error: String(e.message || e) }); } }
       try { const j = await ytGet(env, 'channels?part=snippet&id=' + YT_CHANNEL); return Response.json({ configured: true, ok: true, channel: j.items && j.items[0] && j.items[0].snippet.title }); }
       catch (e) { return Response.json({ configured: true, ok: false, error: String(e.message || e) }); }
+    }
+    if (['/youtube/connect', '/youtube/callback', '/youtube/connected'].includes(path)) {
+      try { return await youtubeAuthRoute(req, env, path); }
+      catch (e) { return html('<h2>Error</h2><pre>' + esc(e.message || e) + '</pre>', 502); }
     }
     if (path.startsWith('/restream/')) {
       try { return await restreamRoute(req, env, path); }
