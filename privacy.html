@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Abundant Stream privacy</title>
+<meta name="robots" content="noindex">
+<style>
+  :root { --bg: #ffffff; --ink: #1d1c1b; --ink-2: #57534f; color-scheme: light dark; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #161514; --ink: #f3f1ed; --ink-2: #b9b5b0; } }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 48px 16px 64px; }
+  h1 { font-size: 34px; line-height: 1.05; letter-spacing: -.03em; margin: 0 0 8px; }
+  h2 { font-size: 19px; margin: 32px 0 6px; }
+  p, li { color: var(--ink-2); }
+  a { color: var(--ink); }
+</style>
+</head>
+<body>
+<main>
+<h1>Abundant Stream privacy</h1>
+<p>Last updated November 29, 2026.</p>
+<p>Abundant Stream is a small set of tools Ilan Olivares runs to operate Abundant Church's livestreams: a cloud worker that watches the stream and sends alerts, and this status page. It is not a public app and has no user accounts.</p>
+<h2>YouTube access</h2>
+<p>When an authorized channel manager signs in with Google, the worker gets permission to manage that channel's live broadcasts and video privacy. It uses it only to create the weekly Spanish live event (title, start time, Auto-start and Auto-stop) and to unlist live-stream recordings after services. It does not read comments, messages, analytics or subscriber information, and it does not upload or delete videos.</p>
+<h2>What is stored</h2>
+<p>The worker keeps the Google sign-in token for each connected channel in its private Cloudflare storage, plus links to the week's broadcasts. Nothing is sold or shared with anyone.</p>
+<h2>Removing access</h2>
+<p>A channel owner can remove access at any time from their Google Account under Security, Third-party apps with account access. For questions, write to <a href="mailto:hello@ilanolivares.com">hello@ilanolivares.com</a>.</p>
+<p><a href="./">Back to the stream status page</a></p>
+</main>
+</body>
+</html>
