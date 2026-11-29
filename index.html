@@ -711,7 +711,20 @@
   function renderPrep() {
     var tb = $('prep'); tb.replaceChildren();
     if (!prep) return;
-    prep.services.forEach(function (s) {
+    // Every service in the next 8 days from the schedule, using its prep.json row when there is one,
+    // so a service never disappears just because its row hasn't been written yet.
+    var n = nowDenver(), m = n.sec / 60, rows = [], seen = {};
+    for (var d = 0; d < 8; d++) {
+      var date = denverDateStr(d), dow = (n.day + d) % 7;
+      SERVICES.filter(function (s) { return s.day === dow && occurs(s, d) && !(d === 0 && m >= s.end + 30); })
+        .sort(function (a, b) { return a.start - b.start; })
+        .forEach(function (s) {
+          if (seen[s.key + date]) return; seen[s.key + date] = 1;
+          rows.push(prep.services.find(function (p) { return p.key === s.key && p.date === date; }) ||
+            { date: date, service: s.label, title: 'Waiting for info', status: s.replay ? 'Needs upload' : 'Needs info' });
+        });
+    }
+    rows.forEach(function (s) {
       var tr = document.createElement('tr');
       var date = new Date(s.date + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' });
       [[date, 'muted'], [s.service, ''], [s.title, 'hide-sm' + (s.title === 'Waiting for info' ? ' faint' : '')]].forEach(function (c) {
