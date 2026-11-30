@@ -455,16 +455,11 @@ async function youtubeAuthRoute(req, env, path) {
           // The same lookup the Spanish event uses: the last finished broadcast and the stream key it was bound to.
           const b = await ytApi(env, 'es', 'GET', 'liveBroadcasts?part=snippet,contentDetails&broadcastStatus=completed&broadcastType=all&maxResults=1');
           const last = (b.items || [])[0];
-          check = last ? 'last broadcast “' + esc(last.snippet.title) + '”, ' + (last.contentDetails.boundStreamId ? 'stream key found (new events will use it)' : 'no stream key bound') : 'no finished broadcasts found';
-          // The key's name as YouTube Studio lists it (never the key itself), so OBS can be set to that same key.
-          if (last && last.contentDetails.boundStreamId) {
-            const st = await ytApi(env, 'es', 'GET', 'liveStreams?part=snippet,contentDetails&mine=true&maxResults=50').catch(e => ({ err: String(e.message || e).slice(0, 120) }));
-            if (st.err) check += '. Stream keys: could not list (' + esc(st.err) + ')';
-            else {
-              const names = (st.items || []).map(x => '“' + esc(x.snippet.title) + '”' + (x.id === last.contentDetails.boundStreamId ? ' (used last time)' : '') + (x.contentDetails && x.contentDetails.isReusable === false ? ' single-use' : ''));
-              check += '. Stream keys on the channel: ' + (names.join(', ') || 'none listed') + (names.some(n => n.includes('used last time')) ? '' : '; the one used last time is not among them (single-use key)');
-            }
-          }
+          check = last ? 'last broadcast “' + esc(last.snippet.title) + '”' : 'no finished broadcasts found';
+          const sid = await esStreamId(env, last);
+          const st = sid ? await ytApi(env, 'es', 'GET', 'liveStreams?part=snippet,contentDetails&id=' + sid).catch(e => ({ err: String(e.message || e).slice(0, 100) })) : null;
+          const it = st && (st.items || [])[0];
+          check += '. New Spanish events will use ' + (it ? '“' + esc(it.snippet.title) + '”' + (it.contentDetails && it.contentDetails.isReusable === false ? ' (single-use!)' : ', a reusable key') : sid ? 'stream ' + esc(sid) + (st && st.err ? ' (' + esc(st.err) + ')' : '') : 'no stream key (none found)');
         }
         else { await ytApi(env, 'en', 'GET', 'channels?part=id&mine=true'); check = 'sign-in works'; }
       } catch (e) { check = 'error: ' + esc(e.message); }
@@ -1067,6 +1062,17 @@ async function prepSubmit(req, env) {
   await notify(`📝 ${was ? 'Updated info' : 'Info in'} for ${day.label}: ${title}${kind === 'oneoff' ? ' (one-off)' : ''}${by ? ' (from ' + by + ')' : ''}. ${pick === 'draft' ? 'Outline drafted from the notes, to build in Subsplash. ' : outline ? '' : fileId ? 'Sermon notes file attached. ' : 'No outline. '}${description ? 'Description included.' : 'No description, one is needed.'} Ask Claude to set up ${day.services}.`, 'prep', { Click: PAGES });
   return [true, `Thanks! ${day.label} is set to “${title}”. Ilan has been notified.`];
 }
+// The Spanish OBS streams with the channel's reusable "Default stream key", so new Spanish events are bound to it.
+// Found by name among the channel's keys; else the key the last broadcast used; remembered in KV once found.
+const ES_KEY_NAME = 'Default stream key';
+async function esStreamId(env, prev) {
+  const list = await ytApi(env, 'es', 'GET', 'liveStreams?part=snippet,contentDetails&mine=true&maxResults=50').catch(() => null);
+  const items = (list && list.items) || [];
+  const named = items.find(x => x.snippet && x.snippet.title === ES_KEY_NAME) || items.find(x => x.contentDetails && x.contentDetails.isReusable && items.length === 1);
+  const id = (named && named.id) || (prev && prev.contentDetails && prev.contentDetails.boundStreamId) || await env.STATE.get('es_stream_id');
+  if (id && id !== await env.STATE.get('es_stream_id')) await env.STATE.put('es_stream_id', id);
+  return id || null;
+}
 const ytId = u => { const m = u && String(u).match(/(?:live\/|v=|youtu\.be\/)([\w-]{11})/); return m ? m[1] : null; };
 async function spanishEnsure(env, svc, date, create) {
   if (!(await env.STATE.get('yt_tok_es'))) return { ok: false, error: 'Spanish channel not connected' };
@@ -1084,12 +1090,12 @@ async function spanishEnsure(env, svc, date, create) {
     if (!create) return { ok: true, exists: false, title, when };
     const last = await ytApi(env, 'es', 'GET', 'liveBroadcasts?part=contentDetails,status&broadcastStatus=completed&broadcastType=all&maxResults=1');
     const prev = (last.items || [])[0];
-    const streamId = prev && prev.contentDetails.boundStreamId;
-    if (!streamId) return { ok: false, error: 'no earlier broadcast to copy the stream key from' };
-    const cd = prev.contentDetails;
+    const streamId = await esStreamId(env, prev);
+    if (!streamId) return { ok: false, error: 'couldn\'t find the Spanish channel\'s "Default stream key"' };
+    const cd = (prev && prev.contentDetails) || {};
     b = await ytApi(env, 'es', 'POST', 'liveBroadcasts?part=snippet,contentDetails,status', {
       snippet: { title, scheduledStartTime: when },
-      status: { privacyStatus: (prev.status && prev.status.privacyStatus) || 'public', selfDeclaredMadeForKids: false },
+      status: { privacyStatus: (prev && prev.status && prev.status.privacyStatus) || 'public', selfDeclaredMadeForKids: false },
       contentDetails: { enableAutoStart: true, enableAutoStop: true, enableDvr: cd.enableDvr !== false, enableEmbed: cd.enableEmbed !== false,
         latencyPreference: cd.latencyPreference || 'normal', recordFromStart: true } });
     await ytApi(env, 'es', 'POST', 'liveBroadcasts/bind?part=id,contentDetails&id=' + b.id + '&streamId=' + streamId);
