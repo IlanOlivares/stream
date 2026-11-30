@@ -457,9 +457,12 @@ async function youtubeAuthRoute(req, env, path) {
           check = last ? 'last broadcast “' + esc(last.snippet.title) + '”, ' + (last.contentDetails.boundStreamId ? 'stream key found (new events will use it)' : 'no stream key bound') : 'no finished broadcasts found';
           // The key's name as YouTube Studio lists it (never the key itself), so OBS can be set to that same key.
           if (last && last.contentDetails.boundStreamId) {
-            const st = await ytApi(env, 'es', 'GET', 'liveStreams?part=snippet,contentDetails&id=' + last.contentDetails.boundStreamId).catch(() => null);
-            const it = st && (st.items || [])[0];
-            if (it) check += ': named “' + esc(it.snippet.title) + '”' + (it.contentDetails && it.contentDetails.isReusable === false ? ' (single-use, not reusable)' : ', reusable');
+            const st = await ytApi(env, 'es', 'GET', 'liveStreams?part=snippet,contentDetails&mine=true&maxResults=50').catch(e => ({ err: String(e.message || e).slice(0, 120) }));
+            if (st.err) check += '. Stream keys: could not list (' + esc(st.err) + ')';
+            else {
+              const names = (st.items || []).map(x => '“' + esc(x.snippet.title) + '”' + (x.id === last.contentDetails.boundStreamId ? ' (used last time)' : '') + (x.contentDetails && x.contentDetails.isReusable === false ? ' single-use' : ''));
+              check += '. Stream keys on the channel: ' + (names.join(', ') || 'none listed') + (names.some(n => n.includes('used last time')) ? '' : '; the one used last time is not among them (single-use key)');
+            }
           }
         }
         else { await ytApi(env, 'en', 'GET', 'channels?part=id&mine=true'); check = 'sign-in works'; }
