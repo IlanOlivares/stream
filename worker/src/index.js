@@ -980,129 +980,221 @@ function formDays() {
 }
 function formPage(env, msg, ok, notes) {
   const days = formDays(), notesList = (notes || []).slice().sort((a, b) => String(b.publish).localeCompare(String(a.publish))).slice(0, 3);
-  const opts = days.map(d => `<option value="${d.date}">${esc(d.label)} (${esc(d.services)})</option>`).join('');
-  const noteOpts = notesList.map(n => { const p = parseNoteTitle(n.title);
-    return `<option value="${esc(n.url)}" data-series="${esc(p.series || '')}" data-part="${p.part || ''}" data-title="${esc(p.title || '')}">${esc(n.title)} · ${esc(new Date(n.publish).toLocaleDateString('en-US', { timeZone: TZ, month: 'short', day: 'numeric' }))}</option>`; }).join('');
   const ai = !!env.ANTHROPIC_API_KEY;
+  const dayCards = days.map((d, i) => `<label class="opt"><input type="radio" name="date" value="${d.date}"${i === 0 ? ' checked' : ''} required><span class="opt-b"><b>${esc(d.label)}</b><small>${esc(d.services)}</small></span></label>`).join('');
+  const noteOpts = notesList.map(n => { const p = parseNoteTitle(n.title);
+    return `<option value="${esc(n.url)}" data-series="${esc(p.series || '')}" data-part="${p.part || ''}" data-title="${esc(p.title || '')}">${esc(n.title)} (published ${esc(new Date(n.publish).toLocaleDateString('en-US', { timeZone: TZ, month: 'short', day: 'numeric' }))})</option>`; }).join('');
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Weekly service info</title><meta name="robots" content="noindex">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..800&family=Geist+Mono:wght@400;500&display=swap">
+<title>Service info</title><meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Geist+Mono:wght@400;500&display=swap">
 <style>
-:root{--bg:#fff;--surface:#f2f2f0;--ink:#1d1c1b;--ink-2:#57534f;--ink-3:#6f6b67;--line:#dfdfdb;--line-2:#c9c9c4;--ok:#16884a;--ok-bg:#e6f3ea;--warn:#8a5300;--warn-bg:#fbefd9;--pill:#1d1c1b;--pill-ink:#fff;color-scheme:light dark}
-@media (prefers-color-scheme:dark){:root{--bg:#161514;--surface:#211f1e;--ink:#f3f1ed;--ink-2:#cfcbc6;--ink-3:#a39e98;--line:#33302e;--line-2:#4a4643;--ok:#8fdcb0;--ok-bg:#16301f;--warn:#ffd9a0;--warn-bg:#3a2a12;--pill:#f3f1ed;--pill-ink:#161514}}
-*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Geist,system-ui,sans-serif}
-main{max-width:640px;margin:0 auto;padding:32px 16px 64px}
-h1{font-size:clamp(40px,9vw,64px);line-height:.9;font-weight:800;letter-spacing:-.065em;margin:8px 0 14px;text-transform:lowercase}h1::after{content:"."}
-h2{font-size:24px;line-height:1;font-weight:700;letter-spacing:-.045em;margin:0;text-transform:lowercase}h2::after{content:"."}
-.k{font:12px "Geist Mono",ui-monospace,monospace;color:var(--ink-3)}p{color:var(--ink-2);margin:0 0 24px}
-form{display:grid;gap:12px}.card{background:var(--surface);border-radius:24px;padding:24px;display:grid;gap:18px}
-.step{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
-label,fieldset{display:grid;gap:6px;font-weight:600;letter-spacing:-.01em}label span,.hint{font-weight:400;color:var(--ink-3);font-size:14px}
-fieldset{border:0;padding:0;margin:0}legend{padding:0;margin-bottom:6px}
-input,select,textarea{font:16px Geist,system-ui,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px 14px;width:100%}
-select{appearance:none;-webkit-appearance:none;padding-right:44px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%236f6b67' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 16px center;background-size:12px 8px}
-textarea{min-height:120px;resize:vertical}input:focus,select:focus,textarea:focus{outline:2px solid var(--ink);outline-offset:1px}
-.row{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:12px}
-.drop{display:grid;place-items:center;text-align:center;gap:6px;border:1.5px dashed var(--line-2);border-radius:18px;padding:28px 16px;background:var(--bg);cursor:pointer;font-weight:400}
+:root{--bg:#f3f3f1;--card:#fff;--sunk:#f7f7f5;--line:#e4e3df;--line-2:#cfcdc8;--ink:#161615;--ink-2:#5c5b57;--ink-3:#85837e;--ok:#15803d;--ok-bg:#e9f5ec;--warn:#8a4106;--warn-bg:#fdf1e1;--pill:#161615;--pill-ink:#fff;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#141413;--card:#1d1d1b;--sunk:#232321;--line:#2f2e2b;--line-2:#45433f;--ink:#f2f1ee;--ink-2:#bdbbb5;--ink-3:#8f8d87;--ok:#8ddca8;--ok-bg:#15281b;--warn:#f8cf93;--warn-bg:#33240f;--pill:#f2f1ee;--pill-ink:#141413}}
+*,*::before,*::after{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Geist,system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:620px;margin:0 auto;padding:28px 16px 72px}
+.brand{font-weight:600;font-size:15px;letter-spacing:-.01em;color:var(--ink-2);margin-bottom:22px}
+h1{font-size:clamp(30px,6vw,40px);line-height:1.05;font-weight:650;letter-spacing:-.03em;margin:0 0 8px}
+.lede{color:var(--ink-2);margin:0 0 24px;max-width:52ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px}
+.stack{display:grid;gap:14px}
+.q{display:grid;gap:14px}
+.q h2{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:600;letter-spacing:-.015em;margin:0}
+.q h2 .n{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--sunk);border:1px solid var(--line);font-size:13px;font-weight:600;color:var(--ink-2);flex:none}
+.q.done h2 .n{background:var(--ok-bg);border-color:transparent;color:var(--ok)}
+.help{color:var(--ink-3);font-size:14px;margin:-6px 0 0}
+label.f{display:grid;gap:6px;font-weight:500;font-size:15px}
+label.f small,.small{font-weight:400;color:var(--ink-3);font-size:13.5px}
+input[type=text],input[type=url],input[type=password],input:not([type]),select,textarea{font:16px Geist,system-ui,sans-serif;color:var(--ink);background:var(--card);border:1px solid var(--line-2);border-radius:12px;padding:12px 14px;width:100%}
+select{appearance:none;-webkit-appearance:none;padding-right:44px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%2385837e' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 16px center;background-size:12px 8px}
+textarea{min-height:130px;resize:vertical;line-height:1.5}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--ink);outline-offset:1px}
+.opts{display:grid;gap:8px}.opts.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.opt{position:relative;display:block;cursor:pointer}
+.opt input{position:absolute;opacity:0;width:1px;height:1px}
+.opt-b{display:flex;flex-direction:column;gap:2px;border:1px solid var(--line-2);border-radius:14px;padding:13px 15px 13px 44px;background:var(--card);position:relative;min-height:56px;justify-content:center}
+.opt-b::before{content:"";position:absolute;left:15px;top:50%;width:18px;height:18px;margin-top:-9px;border-radius:50%;border:1.5px solid var(--line-2);background:var(--card)}
+.opt input:checked+.opt-b{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.opt input:checked+.opt-b::before{border:5px solid var(--ink)}
+.opt input:focus-visible+.opt-b{outline:2px solid var(--ink);outline-offset:2px}
+.opt-b b{font-weight:600;font-size:15.5px;letter-spacing:-.01em}.opt-b small{color:var(--ink-3);font-size:13.5px}
+.reveal{display:grid;gap:12px;padding:14px;border-radius:14px;background:var(--sunk);border:1px solid var(--line)}
+.drop{display:grid;place-items:center;text-align:center;gap:4px;border:1.5px dashed var(--line-2);border-radius:14px;padding:24px 16px;background:var(--card);cursor:pointer}
 .drop b{font-weight:600}.drop.over{border-color:var(--ink)}.drop input{position:absolute;width:1px;height:1px;opacity:0}
 .drop:focus-within{outline:2px solid var(--ink);outline-offset:2px}
-.status{font-size:14px;color:var(--ink-2);display:flex;align-items:center;gap:10px;min-height:20px}.status.no{color:var(--warn)}.status.ok{color:var(--ok)}
-.spin{width:14px;height:14px;border-radius:50%;border:2px solid var(--line-2);border-top-color:var(--ink);animation:sp .8s linear infinite}@keyframes sp{to{transform:rotate(1turn)}}
+.status{font-size:14px;color:var(--ink-2);display:flex;align-items:center;gap:10px}.status:empty{display:none}.status.no{color:var(--warn)}.status.ok{color:var(--ok)}
+.spin{width:14px;height:14px;border-radius:50%;border:2px solid var(--line-2);border-top-color:var(--ink);animation:sp .8s linear infinite;flex:none}@keyframes sp{to{transform:rotate(1turn)}}
 @media (prefers-reduced-motion:reduce){.spin{animation:none}}
-.linkbtn{background:none;border:0;padding:0;font:500 14px Geist,system-ui,sans-serif;color:var(--ink-2);text-decoration:underline;cursor:pointer;justify-self:start}
-.seg{display:inline-flex;background:var(--bg);border-radius:999px;padding:3px;gap:2px;justify-self:start}
-.seg input{position:absolute;opacity:0;width:1px;height:1px}.seg label{display:block;font-weight:500;font-size:14px;padding:8px 16px;border-radius:999px;cursor:pointer;color:var(--ink-2)}
+.linkbtn{background:none;border:0;padding:0;font:500 14px Geist,system-ui,sans-serif;color:var(--ink-2);text-decoration:underline;text-underline-offset:3px;cursor:pointer;justify-self:start}
+.seg{display:inline-flex;background:var(--sunk);border:1px solid var(--line);border-radius:999px;padding:3px;gap:2px;justify-self:start}
+.seg input{position:absolute;opacity:0;width:1px;height:1px}.seg label{display:block;font-weight:500;font-size:14px;padding:7px 15px;border-radius:999px;cursor:pointer;color:var(--ink-2)}
 .seg input:checked+label{background:var(--pill);color:var(--pill-ink)}.seg input:focus-visible+label{outline:2px solid var(--ink);outline-offset:2px}
-details{background:var(--bg);border-radius:14px;padding:12px 14px;border:1px solid var(--line)}summary{cursor:pointer;font-weight:600}
-.preview{font-size:14px;line-height:1.55;color:var(--ink);margin-top:10px;max-height:340px;overflow:auto}.preview h2{font-size:18px;text-transform:none;margin:4px 0 8px}.preview h2::after{content:none}.preview ul{padding-left:20px;margin:4px 0}
-button.go{justify-self:start;border:0;border-radius:999px;background:var(--pill);color:var(--pill-ink);font:600 15px Geist,system-ui,sans-serif;height:48px;padding:0 24px;cursor:pointer}
-.msg{border-radius:16px;padding:14px 16px;margin-bottom:18px;font-weight:500}.msg.ok{background:var(--ok-bg);color:var(--ok)}.msg.no{background:var(--warn-bg);color:var(--warn)}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:12px}
+.preview-title{font-size:14px;color:var(--ink-2);padding:10px 12px;border-radius:10px;background:var(--sunk);border:1px solid var(--line);overflow-wrap:anywhere}
+.preview-title b{color:var(--ink);font-weight:500}
+details.ol{border:1px solid var(--line);border-radius:12px;background:var(--card)}details.ol summary{cursor:pointer;padding:11px 14px;font-weight:500;font-size:14.5px}
+.olv{padding:0 14px 12px;font-size:14px;line-height:1.55;max-height:320px;overflow:auto}.olv h2{font-size:17px;margin:4px 0 8px}.olv ul{padding-left:20px;margin:4px 0}
+.unlock{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:end}
+button.go,button.sec{border:0;border-radius:999px;font:600 15px Geist,system-ui,sans-serif;height:48px;padding:0 24px;cursor:pointer}
+button.go{background:var(--pill);color:var(--pill-ink)}button.sec{background:var(--sunk);color:var(--ink);border:1px solid var(--line-2)}
+.locked .q:not(.q0){opacity:.45;pointer-events:none}
+.q0.done{padding:14px 22px}.q0.done h2,.q0.done .unlock{display:none}
+.summary{font-size:14.5px;color:var(--ink-2)}.summary b{color:var(--ink);font-weight:600}
+.msg{border-radius:14px;padding:14px 16px;margin-bottom:18px;font-weight:500}.msg.ok{background:var(--ok-bg);color:var(--ok)}.msg.no{background:var(--warn-bg);color:var(--warn)}
+@media (max-width:520px){.opts.two{grid-template-columns:minmax(0,1fr)}.card{padding:18px}.unlock{grid-template-columns:minmax(0,1fr)}}
 </style></head><body><main>
-<div class="k">abundant church livestream</div><h1>weekly service info</h1>
-<p>Send this once per service day. Start with the sermon notes and the rest fills in. The Sunday entry covers all three Sunday services, and Wednesday's also covers a Saturday replay.</p>
+<div class="brand">Abundant Church livestream</div>
+<h1>Service info</h1>
+<p class="lede">Tell us about one service day. It's set up automatically within the hour: the stream, the app links and Restream.</p>
 ${msg ? `<div class="msg ${ok ? 'ok' : 'no'}" role="status">${esc(msg)}</div>` : ''}
-${env.PREP_CODE ? `<form method="post" action="/prep/submit" id="f">
-<input type="hidden" name="draft_id" id="draft_id"><input type="hidden" name="file_id" id="file_id">
-<section class="card" aria-labelledby="h1s">
-<div class="step"><h2 id="h1s">sermon notes</h2><span class="k">step 1</span></div>
-<label>Team passcode<input name="code" id="code" type="password" required autocomplete="off"></label>
-<label class="drop" id="drop"><input type="file" id="file" accept=".pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain">
-<b>Upload the sermon notes</b><span class="hint">PDF or Word, up to 10 MB. ${ai ? 'The title, description and fill-in outline are drafted from it.' : 'Ilan will draft the title, description and outline from it.'}</span></label>
-<button type="button" class="linkbtn" id="paste-toggle">Or paste the notes as text</button>
-<label id="paste-row" hidden>Notes text<textarea id="paste" placeholder="Paste the sermon notes here"></textarea><button type="button" class="linkbtn" id="paste-go">Use these notes</button></label>
-<div class="status" id="st" role="status" aria-live="polite"></div>
-<span class="hint">No notes yet? Skip this step and fill in step 2 by hand.</span>
+${env.PREP_CODE ? `<form method="post" action="/prep/submit" id="f" class="stack locked" novalidate>
+<input type="hidden" name="draft_id" id="draft_id"><input type="hidden" name="file_id" id="file_id"><input type="hidden" name="outline_pick" id="outline_pick"><input type="hidden" name="code" id="code_h">
+
+<section class="card q q0" id="q0">
+<h2>Team passcode</h2>
+<div class="unlock"><label class="f">Passcode<input type="password" id="code" autocomplete="current-password" required></label><button type="button" class="sec" id="unlock">Continue</button></div>
+<div class="status" id="st0" role="status" aria-live="polite"></div>
 </section>
-<section class="card" aria-labelledby="h2s">
-<div class="step"><h2 id="h2s">service details</h2><span class="k">step 2</span></div>
-<label>Service day<select name="date" required>${opts}</select></label>
-<label>Message Outline<span>The three newest outlines published in Subsplash. If the team has already made this week's, pick it. Otherwise use the one drafted from the notes.</span>
-<select name="outline_pick" id="pick" required><option value="" disabled selected>Choose an outline…</option>${noteOpts}<option value="draft" id="opt-draft" disabled>New outline from the notes (Ilan builds it)</option><option value="none">No outline for this service</option><option value="other">Other: paste a link</option></select></label>
-<label id="other" hidden>Outline link<input name="outline" id="outline" type="url" placeholder="https://notes.subsplash.com/fill-in/view?page=…"></label>
-<details id="prev-box" hidden><summary>Preview the drafted outline</summary><div class="preview" id="prev"></div></details>
-<fieldset><legend>Kind of service</legend><div class="seg" role="radiogroup">
-<input type="radio" name="kind" id="k-s" value="series" checked><label for="k-s">Part of a series</label>
-<input type="radio" name="kind" id="k-o" value="oneoff"><label for="k-o">One-off event</label></div></fieldset>
-<div class="row" id="series-row"><label>Series name<input name="series" id="series" maxlength="80" placeholder="I Will Restore"></label><label>Part<input name="part" id="part" inputmode="numeric" pattern="[0-9]{1,2}" maxlength="2" placeholder="5"></label></div>
-<label id="title-row" hidden>Event name<span>Shown as the stream title, e.g. “#ChurchOnline | Holidazzle | Abundant Church”</span><input name="title" id="title" maxlength="80" placeholder="Holidazzle"></label>
-<label>Description<span id="desc-hint">${ai ? 'Drafted automatically from the notes or the outline you pick. Edit it freely.' : 'Optional. Leave blank and Ilan will write one from the outline.'}</span><textarea name="description" id="desc" maxlength="800"></textarea></label>
-<label>Your name<input name="by" maxlength="40" autocomplete="name"></label>
+
+<section class="card q" id="q1">
+<h2><span class="n">1</span>Which service day?</h2>
+<p class="help">Sunday covers all three Sunday services. Wednesday also covers that week's Saturday replay.</p>
+<div class="opts two">${dayCards}</div>
+</section>
+
+<section class="card q" id="q2">
+<h2><span class="n">2</span>Where's the message outline?</h2>
+<div class="opts">
+<label class="opt"><input type="radio" name="src" value="subsplash"><span class="opt-b"><b>It's already in Subsplash</b><small>Pick the outline the team published</small></span></label>
+<label class="opt"><input type="radio" name="src" value="notes"><span class="opt-b"><b>Upload the sermon notes</b><small>${ai ? 'We draft the outline, title and description for you' : 'Ilan drafts the outline from them'}</small></span></label>
+<label class="opt"><input type="radio" name="src" value="none"><span class="opt-b"><b>No outline</b><small>Special events or services without notes</small></span></label>
+</div>
+<div class="reveal" id="r-subsplash" hidden>
+<label class="f">Outline<select id="pick"><option value="" disabled selected>Choose an outline</option>${noteOpts}<option value="other">Not listed: paste its link</option></select></label>
+<label class="f" id="other" hidden>Outline link<input type="url" id="outline" name="outline" placeholder="https://notes.subsplash.com/fill-in/view?page=…"></label>
+</div>
+<div class="reveal" id="r-notes" hidden>
+<label class="drop" id="drop"><input type="file" id="file" accept=".pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"><b>Choose a file or drop it here</b><span class="small">PDF or Word, up to 10 MB</span></label>
+<button type="button" class="linkbtn" id="paste-toggle">Paste the notes as text instead</button>
+<label class="f" id="paste-row" hidden>Notes<textarea id="paste" placeholder="Paste the sermon notes here"></textarea><button type="button" class="sec" id="paste-go" style="justify-self:start;height:40px">Use these notes</button></label>
+<div class="status" id="st" role="status" aria-live="polite"></div>
+<details class="ol" id="ol-box" hidden><summary>Preview the drafted outline</summary><div class="olv" id="ol"></div></details>
+</div>
+</section>
+
+<section class="card q" id="q3">
+<h2><span class="n">3</span>What's the message called?</h2>
+<div class="seg" role="radiogroup" aria-label="Kind of service"><input type="radio" name="kind" id="k-s" value="series" checked><label for="k-s">Part of a series</label><input type="radio" name="kind" id="k-o" value="oneoff"><label for="k-o">One-off event</label></div>
+<div class="row" id="series-row"><label class="f">Series<input type="text" name="series" id="series" maxlength="80" placeholder="I Will Restore"></label><label class="f">Part<input type="text" name="part" id="part" inputmode="numeric" pattern="[0-9]{1,2}" maxlength="2" placeholder="5"></label></div>
+<label class="f" id="title-row" hidden>Event name<input type="text" name="title" id="title" maxlength="80" placeholder="Holidazzle"></label>
+<div class="preview-title" id="pt">Stream title: <b id="pt-t">#ChurchOnline | … | Abundant Church</b></div>
+</section>
+
+<section class="card q" id="q4">
+<h2 id="q4h"><span class="n">4</span>Description</h2>
+<p class="help" id="desc-hint">${ai ? 'Written for you from the outline or the notes. Edit it however you like.' : 'A short paragraph about the message. Leave it blank and Ilan will write one.'}</p>
+<textarea name="description" id="desc" maxlength="800" aria-labelledby="q4h"></textarea>
+</section>
+
+<section class="card q" id="q5">
+<label class="f">Your name<input type="text" name="by" maxlength="40" autocomplete="name"></label>
+<p class="summary" id="sum"></p>
+<div class="status" id="st2" role="alert"></div>
 <button type="submit" class="go">Send service info</button>
-</section></form>
+</section>
+</form>
 <script>
 (function(){
-var AI=${ai ? 'true' : 'false'},$=function(i){return document.getElementById(i)};
-var pick=$('pick'),other=$('other'),url=$('outline'),ks=$('k-s'),ko=$('k-o'),sr=$('series-row'),tr=$('title-row'),se=$('series'),pa=$('part'),ti=$('title'),desc=$('desc'),st=$('st'),code=$('code');
-var autoDesc='',busy=false,draft=null;
-function status(t,cls,spin){st.className='status'+(cls?' '+cls:'');st.replaceChildren();if(spin){var s=document.createElement('span');s.className='spin';st.appendChild(s);}st.appendChild(document.createTextNode(t||''));}
-function kind(){var one=ko.checked;sr.hidden=one;tr.hidden=!one;se.required=!one;pa.required=!one;ti.required=one;}
-function setDesc(t){if(!desc.value.trim()||desc.value===autoDesc){desc.value=t;autoDesc=t;}}
-function needCode(){if(!code.value){status('Enter the team passcode first.','no');code.focus();return true;}return false;}
-function describe(u){if(!AI||!u||!code.value)return;if(desc.value.trim()&&desc.value!==autoDesc)return;
- $('desc-hint').textContent='Drafting a description from the outline…';
- fetch('/prep/describe',{method:'POST',headers:{'x-code':code.value},body:u}).then(function(r){return r.json()}).then(function(j){
-  $('desc-hint').textContent=j.ok?'Drafted from the outline. Edit it freely.':(j.error||'Couldn\\'t draft a description.');if(j.ok)setDesc(j.description);
- }).catch(function(){$('desc-hint').textContent='Couldn\\'t draft a description.';});}
-function fillDraft(){if(!draft)return;if(draft.kind==='oneoff'){ko.checked=true;ti.value=draft.event||'';}else{ks.checked=true;se.value=draft.series||'';pa.value=draft.part||'';}setDesc(draft.description||'');}
-function fromPick(){var o=pick.options[pick.selectedIndex];other.hidden=pick.value!=='other';url.required=pick.value==='other';$('prev-box').hidden=pick.value!=='draft';if(pick.value==='draft')fillDraft();
- if(o&&o.dataset.series){ks.checked=true;se.value=o.dataset.series;pa.value=o.dataset.part;describe(o.value);}else if(o&&o.dataset.title){ko.checked=true;ti.value=o.dataset.title;describe(o.value);}kind();}
-pick.addEventListener('change',fromPick);ks.addEventListener('change',kind);ko.addEventListener('change',kind);kind();
-function norm(x){return String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');}
-function applyDraft(j){
- $('draft_id').value=j.id;var od=$('opt-draft');od.disabled=false;draft=j;
- fillDraft();kind();
- var pv=$('prev');pv.innerHTML=String(j.outline_html||'').replace(/<(?!\\/?(b|em|h2|ul|li|br)\\b)[^>]*>/gi,'').replace(/\\{note\\}/g,'<span class="hint">[note space]</span>');
- // The team may have already published this week's outline: prefer it.
- var match=null;for(var i=0;i<pick.options.length;i++){var o=pick.options[i];if(o.dataset.series&&norm(o.dataset.series)===norm(j.series)&&String(o.dataset.part)===String(j.part))match=o;if(o.dataset.title&&j.event&&norm(o.dataset.title)===norm(j.event))match=o;}
- if(match){pick.value=match.value;other.hidden=true;$('prev-box').hidden=true;status('Filled in from the notes. The team already published this outline in Subsplash, so it\\'s selected.','ok');}
- else{pick.value='draft';other.hidden=true;$('prev-box').hidden=false;status('Filled in from the notes, including a new fill-in outline. Check step 2, then send.','ok');}
+var AI=${ai ? 'true' : 'false'},$=function(i){return document.getElementById(i)},F=$('f');
+var code=$('code'),pick=$('pick'),desc=$('desc'),ks=$('k-s'),ko=$('k-o'),se=$('series'),pa=$('part'),ti=$('title');
+var autoDesc='',busy=false,draft=null,unlocked=false,pending=null;
+function st(id,t,cls,spin){var e=$(id);e.className='status'+(cls?' '+cls:'');e.replaceChildren();if(spin){var s=document.createElement('span');s.className='spin';e.appendChild(s);}if(t)e.appendChild(document.createTextNode(t));}
+function src(){var r=F.querySelector('input[name=src]:checked');return r?r.value:'';}
+function setDesc(t){if(t&&(!desc.value.trim()||desc.value===autoDesc)){desc.value=t;autoDesc=t;}}
+function streamTitle(){var t=ko.checked?ti.value.trim():(se.value.trim()&&pa.value.trim()?se.value.trim()+': Part '+pa.value.trim():'');return t?'#ChurchOnline | '+t+' | Abundant Church':'#ChurchOnline | … | Abundant Church';}
+function dayLabel(){var r=F.querySelector('input[name=date]:checked');return r?r.parentNode.querySelector('b').textContent:'';}
+function refresh(){
+ var one=ko.checked;$('series-row').hidden=one;$('title-row').hidden=!one;
+ $('pt-t').textContent=streamTitle();
+ var s=src();$('r-subsplash').hidden=s!=='subsplash';$('r-notes').hidden=s!=='notes';$('other').hidden=!(s==='subsplash'&&pick.value==='other');
+ $('q1').classList.toggle('done',!!F.querySelector('input[name=date]:checked'));
+ $('q2').classList.toggle('done',s==='none'||(s==='subsplash'&&!!pick.value&&(pick.value!=='other'||!!$('outline').value))||(s==='notes'&&(!!draft||!!$('file_id').value)));
+ $('q3').classList.toggle('done',streamTitle().indexOf('…')<0);
+ $('q4').classList.toggle('done',!!desc.value.trim());
+ var o=s==='subsplash'?(pick.value==='other'?'the outline link you pasted':(pick.options[pick.selectedIndex]||{}).text):s==='notes'?(draft?'a new outline from the notes':'the notes you uploaded'):s==='none'?'no outline':'';
+ $('sum').innerHTML='';var b=document.createElement('b');b.textContent=dayLabel();
+ if(dayLabel()){$('sum').append('Sends ',b,o?' with '+o.replace(/ \\(published.*\\)$/,'')+'.':'.',' Setup starts within the hour.');}
 }
+// Passcode first: it unlocks drafting and is checked again on Send.
+function unlock(){if(!code.value){st('st0','Enter the team passcode.','no');return;}
+ st('st0','Checking…','',true);
+ fetch('/prep/check',{method:'POST',headers:{'x-code':code.value}}).then(function(r){return r.json()}).then(function(j){
+  if(!j.ok){st('st0',j.error||'That passcode didn\\'t match.','no');return;}
+  unlocked=true;$('code_h').value=code.value;F.classList.remove('locked');$('q0').classList.add('done');st('st0','Passcode accepted.','ok');
+  try{sessionStorage.setItem('pc',code.value);}catch(e){}
+  if(pending)handle(pending);
+ }).catch(function(){st('st0','Couldn\\'t check the passcode. Try again.','no');});}
+$('unlock').addEventListener('click',unlock);code.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();unlock();}});
+try{var pc=sessionStorage.getItem('pc');if(pc){code.value=pc;unlock();}}catch(e){}
+function describe(u){if(!AI||!u||!unlocked)return;if(desc.value.trim()&&desc.value!==autoDesc)return;
+ $('desc-hint').textContent='Writing a description from the outline…';
+ fetch('/prep/describe',{method:'POST',headers:{'x-code':code.value},body:u}).then(function(r){return r.json()}).then(function(j){
+  $('desc-hint').textContent=j.ok?'Written from the outline. Edit it however you like.':(j.error||'Couldn\\'t write a description. Add one yourself.');if(j.ok)setDesc(j.description);refresh();
+ }).catch(function(){$('desc-hint').textContent='Couldn\\'t write a description. Add one yourself.';});}
+function fromPick(){var o=pick.options[pick.selectedIndex];
+ if(o&&o.dataset.series){ks.checked=true;se.value=o.dataset.series;pa.value=o.dataset.part;describe(o.value);}
+ else if(o&&o.dataset.title){ko.checked=true;ti.value=o.dataset.title;describe(o.value);}
+ refresh();}
+pick.addEventListener('change',fromPick);
+F.addEventListener('change',function(e){if(e.target.name==='src'&&e.target.value==='notes'&&draft)fillDraft();refresh();});
+F.addEventListener('input',refresh);
+function norm(x){return String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');}
+function fillDraft(){if(!draft)return;if(draft.kind==='oneoff'){ko.checked=true;ti.value=draft.event||'';}else{ks.checked=true;se.value=draft.series||'';pa.value=draft.part||'';}setDesc(draft.description||'');refresh();}
+function applyDraft(j){$('draft_id').value=j.id;draft=j;
+ var ol=$('ol');ol.innerHTML=String(j.outline_html||'').replace(/<(?!\\/?(b|em|h2|ul|li|br)\\b)[^>]*>/gi,'').replace(/\\{note\\}/g,'<span class="small">[space for notes]</span>');$('ol-box').hidden=false;
+ // If the team already published this outline in Subsplash, use theirs.
+ var match=null;for(var i=0;i<pick.options.length;i++){var o=pick.options[i];if((o.dataset.series&&norm(o.dataset.series)===norm(j.series)&&String(o.dataset.part)===String(j.part))||(o.dataset.title&&j.event&&norm(o.dataset.title)===norm(j.event)))match=o;}
+ fillDraft();
+ if(match){F.querySelector('input[name=src][value=subsplash]').checked=true;pick.value=match.value;st('st','The team already published this outline in Subsplash, so we\\'ll use theirs. The title and description are filled in from your notes.','ok');}
+ else st('st','Done. We drafted a new outline (preview below), the title and a description. Check them below.','ok');
+ refresh();}
 function send(kindHdr,body,name,ctype){if(busy)return;busy=true;
- status(AI?'Reading the notes and drafting… this takes about 20 seconds.':'Uploading…','',true);
- var path=AI?'/prep/draft':'/prep/file';
- fetch(path,{method:'POST',headers:{'x-code':code.value,'x-kind':kindHdr,'x-name':name||'notes','content-type':ctype||'text/plain'},body:body}).then(function(r){return r.json()}).then(function(j){
-  busy=false;if(!j.ok){status(j.error||'Something went wrong.','no');return;}
-  if(AI)applyDraft(j);else{$('file_id').value=j.id;status('Attached '+j.name+'. Fill in step 2 and send; Ilan will draft the rest.','ok');}
- }).catch(function(){busy=false;status('The upload failed. Check the connection and try again.','no');});}
+ st('st',AI?'Reading the notes and drafting… about 20 seconds.':'Uploading…','',true);
+ fetch(AI?'/prep/draft':'/prep/file',{method:'POST',headers:{'x-code':code.value,'x-kind':kindHdr,'x-name':name||'notes','content-type':ctype||'text/plain'},body:body}).then(function(r){return r.json()}).then(function(j){
+  busy=false;if(!j.ok){st('st',j.error||'Something went wrong.','no');return;}
+  if(AI)applyDraft(j);else{$('file_id').value=j.id;st('st','Attached '+j.name+'. Ilan will draft the outline from it.','ok');refresh();}
+ }).catch(function(){busy=false;st('st','The upload failed. Check the connection and try again.','no');});}
 function b64(buf){var s='',b=new Uint8Array(buf),CH=0x8000;for(var i=0;i<b.length;i+=CH)s+=String.fromCharCode.apply(null,b.subarray(i,i+CH));return btoa(s);}
-function docxText(buf){return new Promise(function(res,rej){if(!window.JSZip){var sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';sc.onload=function(){go()};sc.onerror=rej;document.head.appendChild(sc);}else go();
- function go(){JSZip.loadAsync(buf).then(function(z){return z.file('word/document.xml').async('string')}).then(function(x){res(x.replace(/<w:tab\\/>/g,'\\t').replace(/<\\/w:p>/g,'\\n').replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'"))}).catch(rej);}});}
-var pending=null;
-function handle(f){if(!f)return;if(!code.value){pending=f;status('Enter the team passcode and the notes will be read.','no');code.focus();return;}pending=null;if(f.size>10e6){status('That file is larger than 10 MB.','no');return;}
+function docxText(buf){return new Promise(function(res,rej){function go(){JSZip.loadAsync(buf).then(function(z){return z.file('word/document.xml').async('string')}).then(function(x){res(x.replace(/<w:tab\\/>/g,'\\t').replace(/<\\/w:p>/g,'\\n').replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'"))}).catch(rej);}
+ if(window.JSZip)go();else{var sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';sc.onload=go;sc.onerror=rej;document.head.appendChild(sc);}});}
+function handle(f){if(!f)return;if(!unlocked){pending=f;st('st','Enter the team passcode at the top first.','no');code.focus();return;}pending=null;
+ if(f.size>10e6){st('st','That file is larger than 10 MB.','no');return;}
  var n=f.name.toLowerCase(),rd=new FileReader();
  rd.onload=function(){var buf=rd.result;
   if(!AI){send(n.endsWith('.pdf')?'pdf':'text',buf,f.name,f.type||'application/octet-stream');return;}
   if(n.endsWith('.pdf'))send('pdf',b64(buf),f.name);
-  else if(n.endsWith('.docx'))docxText(buf).then(function(t){send('text',t,f.name)}).catch(function(){status('That Word file couldn\\'t be read. Try saving it as PDF.','no')});
+  else if(n.endsWith('.docx'))docxText(buf).then(function(t){send('text',t,f.name)}).catch(function(){st('st','That Word file couldn\\'t be read. Try saving it as a PDF.','no')});
   else send('text',new TextDecoder().decode(buf),f.name);};
  rd.readAsArrayBuffer(f);}
 $('file').addEventListener('change',function(e){handle(e.target.files[0]);e.target.value='';});
-code.addEventListener('change',function(){if(pending&&code.value)handle(pending);});
 var drop=$('drop');['dragenter','dragover'].forEach(function(t){drop.addEventListener(t,function(e){e.preventDefault();drop.classList.add('over');});});
 ['dragleave','drop'].forEach(function(t){drop.addEventListener(t,function(e){e.preventDefault();drop.classList.remove('over');});});
 drop.addEventListener('drop',function(e){handle(e.dataTransfer.files[0]);});
 $('paste-toggle').addEventListener('click',function(){$('paste-row').hidden=!$('paste-row').hidden;});
-$('paste-go').addEventListener('click',function(){var t=$('paste').value.trim();if(!t||needCode())return;if(AI)send('text',t,'pasted');else{send('text',new Blob([t],{type:'text/plain'}),'notes.txt');}});
+$('paste-go').addEventListener('click',function(){var t=$('paste').value.trim();if(!t)return;if(!unlocked){st('st','Enter the team passcode at the top first.','no');return;}if(AI)send('text',t,'pasted');else send('text',new Blob([t],{type:'text/plain'}),'notes.txt');});
+// Send: turn the choices into the fields the worker expects, and say plainly what's missing.
+F.addEventListener('submit',function(e){
+ var s=src(),miss=[];
+ if(!unlocked)miss.push('the team passcode');
+ if(!s)miss.push('where the outline is');
+ if(s==='subsplash'&&!pick.value)miss.push('which outline');
+ if(s==='subsplash'&&pick.value==='other'&&!/^https:\\/\\//.test($('outline').value))miss.push('the outline link');
+ if(s==='notes'&&!draft&&!$('file_id').value)miss.push('the sermon notes');
+ if(ko.checked?!ti.value.trim():(!se.value.trim()||!/^\\d{1,2}$/.test(pa.value.trim())))miss.push(ko.checked?'the event name':'the series and part number');
+ if(miss.length){e.preventDefault();st('st2','Still needed: '+miss.join(', ')+'.','no');return;}
+ $('outline_pick').value=s==='subsplash'?pick.value:s==='notes'?(draft?'draft':'none'):'none';
+});
+refresh();
 })();
 </script>` : '<div class="msg no">The form isn\'t turned on yet.</div>'}
 </main></body></html>`;
@@ -1481,6 +1573,13 @@ export default {
     if (path === '/prep') return new Response(JSON.stringify(await prepJson()), { headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json', 'cache-control': 'no-store' } });
     if (path === '/prep/form') return new Response(formPage(env, null, false, await knownNotes(env, true).catch(() => [])), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY' } });
     const pjson = (o, st) => new Response(JSON.stringify(o), { status: st || 200, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+    if (path === '/prep/check' && req.method === 'POST') {
+      const k = 'code_bad_' + denverDate(Date.now()), bad = Number(await env.STATE.get(k) || 0);
+      if (bad >= 50) return pjson({ ok: false, error: 'Too many tries today. Ask Ilan for help.' });
+      if (codeOk(env, req.headers.get('x-code'))) return pjson({ ok: true });
+      await env.STATE.put(k, String(bad + 1), { expirationTtl: 2 * 86400 });
+      return pjson({ ok: false, error: 'That passcode didn\'t match.' });
+    }
     if (req.method === 'POST' && ['/prep/draft', '/prep/describe', '/prep/file'].includes(path)) {
       const fn = path === '/prep/draft' ? prepDraft : path === '/prep/describe' ? prepDescribe : prepFile;
       try { return pjson(await fn(req, env)); } catch (e) { return pjson({ ok: false, error: 'Drafting failed: ' + String(e.message || e).slice(0, 160) }); }
