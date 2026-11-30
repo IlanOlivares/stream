@@ -829,7 +829,7 @@ function formDays() {
   return out;
 }
 function formPage(env, msg, ok, notes) {
-  const days = formDays(), notesList = notes || [];
+  const days = formDays(), notesList = (notes || []).slice().sort((a, b) => String(b.publish).localeCompare(String(a.publish))).slice(0, 3);
   const opts = days.map(d => `<option value="${d.date}">${esc(d.label)} (${esc(d.services)})</option>`).join('');
   const noteOpts = notesList.map(n => { const p = parseNoteTitle(n.title);
     return `<option value="${esc(n.url)}" data-series="${esc(p.series || '')}" data-part="${p.part || ''}" data-title="${esc(p.title || '')}">${esc(n.title)} · ${esc(new Date(n.publish).toLocaleDateString('en-US', { timeZone: TZ, month: 'short', day: 'numeric' }))}</option>`; }).join('');
@@ -847,6 +847,7 @@ form{background:var(--surface);border-radius:24px;padding:24px;display:grid;gap:
 label,fieldset{display:grid;gap:6px;font-weight:600;letter-spacing:-.01em}label span,.hint{font-weight:400;color:var(--ink-3);font-size:14px}
 fieldset{border:0;padding:0;margin:0}legend{padding:0;margin-bottom:6px}
 input,select,textarea{font:16px Geist,system-ui,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px 14px;width:100%}
+select{appearance:none;-webkit-appearance:none;padding-right:44px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%236f6b67' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 16px center;background-size:12px 8px}
 textarea{min-height:110px;resize:vertical}input:focus,select:focus,textarea:focus{outline:2px solid var(--ink);outline-offset:1px}
 .row{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:12px}
 .seg{display:inline-flex;background:var(--bg);border-radius:999px;padding:3px;gap:2px;justify-self:start}
@@ -860,7 +861,7 @@ button{justify-self:start;border:0;border-radius:999px;background:var(--pill);co
 ${msg ? `<div class="msg ${ok ? 'ok' : 'no'}" role="status">${esc(msg)}</div>` : ''}
 ${env.PREP_CODE ? `<form method="post" action="/prep/submit" id="f">
 <label>Service day<select name="date" required>${opts}</select></label>
-<label>Message Outline<span>Newest outlines published in Subsplash. Picking one fills in the series and part.</span>
+<label>Message Outline<span>The three newest outlines published in Subsplash. Picking one fills in the series and part. Not listed? Choose “Other” and paste its link.</span>
 <select name="outline_pick" id="pick" required><option value="" disabled selected>Choose an outline…</option>${noteOpts}<option value="none">No outline for this service</option><option value="other">Other: paste a link</option></select></label>
 <label id="other" hidden>Outline link<input name="outline" id="outline" type="url" placeholder="https://notes.subsplash.com/fill-in/view?page=…"></label>
 <fieldset><legend>Kind of service</legend><div class="seg" role="radiogroup">
