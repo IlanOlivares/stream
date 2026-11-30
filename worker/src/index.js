@@ -455,6 +455,12 @@ async function youtubeAuthRoute(req, env, path) {
           const b = await ytApi(env, 'es', 'GET', 'liveBroadcasts?part=snippet,contentDetails&broadcastStatus=completed&broadcastType=all&maxResults=1');
           const last = (b.items || [])[0];
           check = last ? 'last broadcast “' + esc(last.snippet.title) + '”, ' + (last.contentDetails.boundStreamId ? 'stream key found (new events will use it)' : 'no stream key bound') : 'no finished broadcasts found';
+          // The key's name as YouTube Studio lists it (never the key itself), so OBS can be set to that same key.
+          if (last && last.contentDetails.boundStreamId) {
+            const st = await ytApi(env, 'es', 'GET', 'liveStreams?part=snippet,contentDetails&id=' + last.contentDetails.boundStreamId).catch(() => null);
+            const it = st && (st.items || [])[0];
+            if (it) check += ': named “' + esc(it.snippet.title) + '”' + (it.contentDetails && it.contentDetails.isReusable === false ? ' (single-use, not reusable)' : ', reusable');
+          }
         }
         else { await ytApi(env, 'en', 'GET', 'channels?part=id&mine=true'); check = 'sign-in works'; }
       } catch (e) { check = 'error: ' + esc(e.message); }
