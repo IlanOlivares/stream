@@ -11,7 +11,9 @@ lives in the "Abundant Livestream Runbook" doc.
     15 minutes otherwise.
   - Alerts from ntfy (`abundant-stream-k7x2q9`), the same messages sent to the phone.
   - Restream destinations, YouTube live status and recent-service history from the cloud worker.
-  - `prep.json`, the week's services, updated after each weekly setup run.
+  - `prep.json`, the week's services, updated after each weekly setup run. The church's form submissions
+    (worker `/prep/form`) are laid on top of it at the worker's `/prep`, which the page reads first.
+- `report.html`: the monthly viewer report for church leadership, from the worker's `/history`.
 - `worker/`: the Cloudflare worker (see `worker/README.md`). Pushing to `main` deploys it.
 
 Both ntfy topics are reserved: anyone can read, only the owner's account can post.

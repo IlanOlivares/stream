@@ -35,6 +35,9 @@ Runs every minute. It watches, alerts and turns Restream destinations off. It ne
   Español if missing (title from prep.json, Auto-start and Auto-stop on, same reusable stream key as last time).
 - **Archives:** 15 minutes after the day's last service, unlists that day's earlier live recordings on the English
   channel; the last one is unlisted once the edited upload appears.
+- **Weekly info form:** `/prep/form` lets the church send series, part, outline link (and optionally a description)
+  for a service day, protected by the `PREP_CODE` passcode. Saved in KV and laid over prep.json at `/prep`
+  (the status page, digest, day-before check and Spanish event title all read it); a 📝 alert goes to the phone.
 - All times come from `schedule.json` (see the repo README).
 
 Routes: `/restream/status` (includes the feed), `/youtube/status`, `/history`, `/feed` (read by the status page);
@@ -44,5 +47,5 @@ Routes: `/restream/status` (includes the feed), `/youtube/status`, `/history`, `
 `/youtube/connect?ch=en|es` (only work while that sign-in is missing).
 
 Secrets (Cloudflare → Settings → Variables and Secrets): `RESTREAM_CLIENT_ID`, `RESTREAM_CLIENT_SECRET`,
-`NTFY_TOKEN`, `YOUTUBE_API_KEY`, `YT_CLIENT_ID`, `YT_CLIENT_SECRET` (Google sign-in for managing the two
+`NTFY_TOKEN`, `PREP_CODE` (form passcode), `YOUTUBE_API_KEY`, `YT_CLIENT_ID`, `YT_CLIENT_SECRET` (Google sign-in for managing the two
 YouTube channels). State is kept in the `STATE` KV namespace.
