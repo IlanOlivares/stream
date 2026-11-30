@@ -242,11 +242,21 @@
   .checks .m { font-weight: 700; color: var(--ok); } .checks li.no .m { color: var(--warn); }
 
   /* Links */
-  .links { display: flex; flex-wrap: wrap; gap: 8px; }
-  .links a { display: inline-flex; align-items: center; min-height: 40px; text-decoration: none; font-size: 14px; font-weight: 500; padding: 0 17px; border-radius: 999px; background: var(--pill); color: var(--pill-ink); text-transform: lowercase; }
-  .links a:hover { opacity: .85; }
-  .links .tag { flex-basis: 100%; font-family: var(--mono); font-size: 12.5px; color: var(--ink-3); margin-top: 12px; text-transform: lowercase; }
-  .links .tag:first-child { margin-top: 0; }
+  /* Links: three groups of rows, like the destination list. */
+  .links { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .lgroup { background: var(--surface-2); border-radius: 18px; padding: 6px 18px 8px; min-width: 0; }
+  .lgroup h3 { font: 500 12px var(--mono); color: var(--ink-3); margin: 12px 0 4px; letter-spacing: -.01em; text-transform: lowercase; }
+  .lgroup h3 b { display: block; font: 600 15px var(--font); color: var(--ink); letter-spacing: -.015em; text-transform: none; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lrow { display: flex; align-items: center; gap: 12px; padding: 11px 0; text-decoration: none; color: var(--ink); border-top: 1px solid var(--line); min-height: 52px; }
+  .lgroup h3 + .lrow { border-top: 0; }
+  .lrow .t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .lrow .t span { font-weight: 600; letter-spacing: -.015em; }
+  .lrow .t small { font: 12px var(--mono); color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lrow svg { flex: none; width: 16px; height: 16px; color: var(--ink-3); transition: transform .15s ease, color .15s ease; }
+  .lrow:hover svg { transform: translate(2px, -2px); color: var(--ink); }
+  .lrow:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 8px; }
+  .lrow.off { color: var(--ink-3); pointer-events: none; } .lrow.off svg { display: none; }
+  @media (max-width: 860px) { .links { grid-template-columns: 1fr; } }
 
   footer { color: var(--ink-3); font-size: 13px; padding-top: 6px; }
 
@@ -811,17 +821,46 @@
     });
   }
 
-  function addLink(box, label, href) { if (!href) return; var a = document.createElement('a'); a.href = href; a.target = '_blank'; a.rel = 'noopener'; a.textContent = label; box.appendChild(a); }
-  function addTag(box, label) { var t = document.createElement('span'); t.className = 'tag'; t.textContent = label; box.appendChild(t); }
+  var ARROW = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11 11 5M6 5h5v5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  function host(u) { try { var h = new URL(u, location.href).hostname.replace(/^www\./, ''); return h === location.hostname ? 'this site' : h; } catch (e) { return ''; } }
+  function linkGroup(box, heading, sub, rows) {
+    var g = document.createElement('div'); g.className = 'lgroup';
+    var h = document.createElement('h3'); h.textContent = heading;
+    if (sub) { var b = document.createElement('b'); b.textContent = sub; h.appendChild(b); }
+    g.appendChild(h);
+    rows.forEach(function (r) {
+      var a = document.createElement(r.href ? 'a' : 'div'); a.className = 'lrow' + (r.href ? '' : ' off');
+      if (r.href) { a.href = r.href; a.target = '_blank'; a.rel = 'noopener'; }
+      var t = document.createElement('span'); t.className = 't';
+      var n = document.createElement('span'); n.textContent = r.label;
+      var sm = document.createElement('small'); sm.textContent = r.href ? (r.note || host(r.href)) : (r.missing || 'not set yet');
+      t.append(n, sm); a.appendChild(t);
+      if (r.href) a.insertAdjacentHTML('beforeend', ARROW);
+      g.appendChild(a);
+    });
+    box.appendChild(g);
+  }
   function renderLinks() {
     var box = $('links'); box.replaceChildren();
     if (!prep) return;
     var a = activeService(), p = prepFor(a.s, a.current ? 0 : a.daysAway);
     if (!p) p = prep.services.find(function (x) { return x.outline || x.spanish; });
-    if (p && (p.outline || p.spanish)) { addTag(box, p.title + ', ' + p.service); addLink(box, 'Message outline', p.outline); addLink(box, 'Spanish stream', p.spanish); }
-    addTag(box, 'Every week');
-    addLink(box, 'Service info form', WORKER + '/prep/form'); addLink(box, 'Viewer report', 'report.html');
-    Object.keys(prep.channel_links || {}).forEach(function (k) { addLink(box, k, prep.channel_links[k]); });
+    var cl = prep.channel_links || {}, es = (yt && yt.es && yt.es.id) ? 'https://youtube.com/live/' + yt.es.id : (p && p.spanish);
+    var ttl = p && p.title && !/waiting/i.test(p.title) ? p.title : null;
+    linkGroup(box, a.current ? 'this service' : 'next service', ttl || (a.s ? a.s.label : ''), [
+      { label: 'Message outline', href: p && p.outline, note: 'subsplash notes', missing: 'not sent yet' },
+      { label: 'Spanish stream', href: es, note: 'youtube, abundant español', missing: 'created the day before' }
+    ]);
+    linkGroup(box, 'watch', 'Where people tune in', [
+      { label: 'YouTube live', href: cl['YouTube live'], note: 'youtube.com' },
+      { label: 'Facebook', href: cl['Facebook'], note: 'facebook.com' },
+      { label: 'Church app', href: cl['Church app'], note: 'abundant.org/app' }
+    ]);
+    linkGroup(box, 'tools', 'For the team', [
+      { label: 'Service info form', href: WORKER + '/prep/form', note: 'send the week\'s series and outline' },
+      { label: 'Viewer report', href: 'report.html', note: 'monthly, for leadership' },
+      { label: 'Restream', href: cl['Restream'], note: 'app.restream.io' }
+    ]);
   }
   function renderPrep() {
     var tb = $('prep'); tb.replaceChildren();
@@ -1022,7 +1061,7 @@
   load(STATUS_TOPIC, handleStatus);
   load(ALERT_TOPIC, handleAlert);
   loadRestream(); setInterval(loadRestream, 60000);
-  function loadYouTube() { fetch(YOUTUBE_URL).then(function (r) { return r.json(); }).then(function (j) { yt = j; renderRestream(); renderStatus(); renderWatch(); }).catch(function () {}); }
+  function loadYouTube() { fetch(YOUTUBE_URL).then(function (r) { return r.json(); }).then(function (j) { yt = j; renderRestream(); renderStatus(); renderWatch(); renderLinks(); }).catch(function () {}); }
   // Preview: a muted YouTube embed of the English or Spanish stream while it's live. The iframe is only
   // replaced when the chosen video changes, so it doesn't reload every two minutes.
   var watchSel = 'en'; try { watchSel = localStorage.getItem('preview') || 'en'; } catch (e) {}
