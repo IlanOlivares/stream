@@ -820,6 +820,7 @@
     if (!p) p = prep.services.find(function (x) { return x.outline || x.spanish; });
     if (p && (p.outline || p.spanish)) { addTag(box, p.title + ', ' + p.service); addLink(box, 'Message outline', p.outline); addLink(box, 'Spanish stream', p.spanish); }
     addTag(box, 'Every week');
+    addLink(box, 'Service info form', WORKER + '/prep/form'); addLink(box, 'Viewer report', 'report.html');
     Object.keys(prep.channel_links || {}).forEach(function (k) { addLink(box, k, prep.channel_links[k]); });
   }
   function renderPrep() {
@@ -883,7 +884,9 @@
     }).catch(function () {}).finally(function () { buildServices(); tick(); renderPrep(); renderLinks(); });
   }
   function loadPrep() {
-    fetch('prep.json', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
+    // The worker's /prep adds the church's form submissions to prep.json; fall back to the file if it's unreachable.
+    fetch(WORKER + '/prep', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw 0; return r.json(); })
+      .catch(function () { return fetch('prep.json', { cache: 'no-store' }).then(function (r) { return r.json(); }); }).then(function (d) {
       prep = d; renderPrep(); renderLinks(); renderHero(); renderRun();
     }).catch(function () { text('prep-note', 'Prep list unavailable'); });
   }
