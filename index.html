@@ -929,8 +929,8 @@
     }
     if (live && !stale && yt && yt.live && yt.health && yt.health.status === 'bad') problems.push('YouTube rates the English stream\'s health as bad' + ((yt.health.issues || []).filter(function (i) { return i.severity !== 'info'; })[0] ? ': ' + yt.health.issues.filter(function (i) { return i.severity !== 'info'; })[0].text : '') + '. Viewers may see buffering');
     if (live && !stale && yt && yt.es && yt.es.live && yt.es.health && yt.es.health.status === 'bad') problems.push('YouTube rates the Spanish stream\'s health as bad. Check OBS on the Spanish Mac');
-    if (live && !stale && lastStatus && Number(lastStatus.aud_en) >= 30) problems.push('No sound on the stream for ' + Math.round(Number(lastStatus.aud_en)) + ' seconds. Check the soundboard feed to the ATEM and HyperDeck');
-    if (live && !stale && lastStatus && Number(lastStatus.aud_es) >= 30 && lastStatus.spanish && lastStatus.spanish !== 'Off-Air') problems.push('The interpreter\'s mic has been silent for ' + Math.round(Number(lastStatus.aud_es)) + ' seconds');
+    if (live && !stale && lastStatus && Number(lastStatus.aud_en) >= 60) problems.push('No sound on the stream for ' + Math.round(Number(lastStatus.aud_en)) + ' seconds. Check the soundboard feed to the ATEM and HyperDeck');
+    if (live && !stale && lastStatus && Number(lastStatus.aud_es) >= 180 && lastStatus.spanish && lastStatus.spanish !== 'Off-Air') problems.push('The interpreter\'s mic has been silent for ' + Math.round(Number(lastStatus.aud_es)) + ' seconds');
     var ul = $('v-list'); ul.replaceChildren();
     if (problems.length) {
       v.className = 'verdict warn';

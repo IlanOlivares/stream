@@ -955,7 +955,7 @@ async function checkDeferred(env, ts) {
 // ---------- Silent audio (Companion counts seconds of silence from OBS's peak meters) ----------
 // aud_en: seconds the English program audio (OBS "Blackmagic_Device") has stayed below the silence level;
 // aud_es: the same for the interpreter's mic on the Spanish Mac ("AKG"). One alert per silence, then an all-clear.
-const SILENT_SEC = 60;
+const SILENT_SEC = 60, SILENT_SEC_ES = 180; // the interpreter pauses during worship songs
 async function checkAudio(env, ts) {
   const now = denverClock(ts), date = denverDate(ts);
   const svc = SERVICES.find(x => now.min >= x.start - 10 && now.min <= x.end + 60);
@@ -969,7 +969,7 @@ async function checkAudio(env, ts) {
   const was = JSON.stringify(st);
   if (!st.en && en >= SILENT_SEC) { st.en = true; await notify(`🔇 ${svc.label}: no sound on the stream for ${Math.round(en / 60) || 1} min. OBS hears silence from the program feed; check the soundboard feed to the HyperDeck and ATEM.`, 'audio,warning'); }
   else if (st.en && en === 0) { st.en = false; await notify(`🔊 ${svc.label}: sound is back on the stream.`, 'audio,ok'); }
-  if (!st.es && spOn && es >= SILENT_SEC) { st.es = true; await notify(`🔇 ${svc.label}: the Spanish stream has had no sound from the interpreter's mic for ${Math.round(es / 60) || 1} min. Check the AKG mic on the Spanish Mac.`, 'audio,warning'); }
+  if (!st.es && spOn && es >= SILENT_SEC_ES) { st.es = true; await notify(`🔇 ${svc.label}: the Spanish stream has had no sound from the interpreter's mic for ${Math.round(es / 60) || 1} min. Check the AKG mic on the Spanish Mac.`, 'audio,warning'); }
   else if (st.es && (es === 0 || !spOn)) { st.es = false; if (spOn) await notify(`🔊 ${svc.label}: the interpreter's mic has sound again.`, 'audio,ok'); }
   if (JSON.stringify(st) !== was) await env.STATE.put('aud', JSON.stringify(st), { expirationTtl: 2 * 86400 });
   return 'en ' + en + 's, es ' + es + 's';
