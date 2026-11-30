@@ -261,6 +261,15 @@
 
   footer { color: var(--ink-3); font-size: 13px; text-align: center; }
 
+  /* Two layouts. On air (30 min before a service until 15 min after): signal path, preview and run sheet come
+     straight after the service card. Setup times: the week, and the day-before check when a service is near. */
+  .wrap > .panel.promoted { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 20px 22px; }
+  .wrap > .panel.promoted .ph h2 { font-size: 19px; font-weight: 600; letter-spacing: -.02em; }
+  .bar { order: 0; } .now { order: 1; } footer { order: 20; } #sys { order: 15; }
+  body.mode-live #s-path { order: 2; } body.mode-live #s-watch { order: 3; } body.mode-live #s-run { order: 4; }
+  body.mode-live #s-alerts { order: 5; } body.mode-live #s-links { order: 6; } body.mode-live #s-week { order: 7; }
+  body.mode-setup #s-check { order: 2; } body.mode-setup #s-week { order: 3; } body.mode-setup #s-alerts { order: 4; } body.mode-setup #s-links { order: 5; }
+
   @media (prefers-reduced-motion: reduce) { .wire.live, .tally.live i, .node.hub.on .dot { animation: none; } details.sys > summary svg { transition: none; } }
   @media (max-width: 720px) {
     body { font-size: 14.5px; padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
@@ -330,25 +339,25 @@
     </div>
   </section>
 
-  <section class="sec" aria-labelledby="h-week">
+  <section class="sec" id="s-week" aria-labelledby="h-week">
     <div class="sh"><h2 id="h-week">This week</h2><a class="note" id="form-link" href="#">Send service info</a></div>
     <div class="list"><table><thead><tr><th>Date</th><th>Service</th><th>Message</th><th>Setup</th></tr></thead><tbody id="prep"></tbody></table></div>
     <span id="prep-note" hidden></span>
   </section>
 
-  <section class="sec" aria-labelledby="h-alerts">
+  <section class="sec" id="s-alerts" aria-labelledby="h-alerts">
     <div class="sh"><h2 id="h-alerts">Alerts</h2><span class="note">Last 12 hours</span></div>
     <div class="list"><ul class="feed" id="feed"><li class="empty">No alerts in the last 12 hours.</li></ul><button type="button" class="more" id="feed-more" hidden></button></div>
   </section>
 
-  <section class="sec" aria-labelledby="h-links">
+  <section class="sec" id="s-links" aria-labelledby="h-links">
     <div class="sh"><h2 id="h-links">Links</h2></div>
     <div class="links" id="links"></div>
   </section>
 
   <details class="sys" id="sys">
-    <summary><b>System details</b><span>Signal path, upload rate, church Mac, run sheet, day-before check, recent services</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
-    <div class="sys-body">
+    <summary><b>System details</b><span id="sys-sum">Signal path, upload rate, church Mac, run sheet, day-before check, recent services</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+    <div class="sys-body" id="sys-body-top">
       <section class="panel" id="s-path" aria-label="Signal path">
         <div class="ph"><h2>Signal path</h2><span class="note" id="fresh">Connecting…</span></div>
         <div class="path" id="path">
@@ -380,23 +389,23 @@
         </div>
         <div class="key"><span><i style="background:var(--ok)"></i>Running</span><span><i style="background:var(--tally)"></i>Recording or on air</span><span><i style="background:var(--warn)"></i>Needs attention</span><span><i style="background:var(--idle)"></i>Idle</span></div>
       </section>
-      <div class="grid">
-        <section class="panel" aria-label="Upload rate">
+      <div class="grid" id="sys-grid">
+        <section class="panel" id="s-rate" aria-label="Upload rate">
           <div class="ph"><h2>Upload rate</h2><span class="note" id="br-note">Last 2½ hours</span></div>
           <div class="chart" id="br-chart"><div class="empty">Appears during services, one point a minute.</div></div>
         </section>
-        <section class="panel" aria-label="Church Mac">
+        <section class="panel" id="s-mac" aria-label="Church Mac">
           <div class="ph"><h2>Church Mac</h2><span class="note" id="mac-note"></span></div>
           <div class="health" id="health">
             <div class="hrow" id="t-obsapp"><div class="top"><span class="lbl">OBS</span><span class="state">—</span></div><div class="sub"></div><div class="meta"></div></div>
             <div class="hrow" id="t-mac"><div class="top"><span class="lbl">Last restart</span><span class="state">—</span></div><div class="sub"></div><div class="meta"></div></div>
           </div>
         </section>
-        <section class="panel" aria-label="Run sheet">
+        <section class="panel" id="s-run" aria-label="Run sheet">
           <div class="ph"><h2 id="run-title">Run sheet</h2><span class="note" id="run-next"></span></div>
           <ol class="steps" id="steps"></ol>
         </section>
-        <section class="panel" aria-label="Day-before check">
+        <section class="panel" id="s-check" aria-label="Day-before check">
           <div class="ph"><h2>Day-before check</h2><span class="note" id="setup-note"></span></div>
           <ul class="checks" id="setup"><li class="empty">Checking…</li></ul>
         </section>
@@ -795,13 +804,13 @@
     else text('run-next', a.current ? 'All steps done' : (a.daysAway === 0 ? 'Later today' : a.daysAway === 1 ? 'Tomorrow' : ''));
   }
 
-  var feedAll = false;
+  var feedAll = false, feedMax = 3;
   function renderFeed() {
     var ul = $('feed'); ul.replaceChildren();
     if (!alerts.length) { var e = document.createElement('li'); e.className = 'empty'; e.textContent = 'Nothing in the last 12 hours.'; ul.appendChild(e); $('feed-more').hidden = true; return; }
     var sorted = alerts.slice().sort(function (x, y) { return y.time - x.time; }), more = $('feed-more');
-    more.hidden = sorted.length <= 3; more.textContent = feedAll ? 'Show fewer' : 'Show all ' + sorted.length + ' alerts';
-    sorted.slice(0, feedAll ? 60 : 3).forEach(function (x) {
+    more.hidden = sorted.length <= feedMax; more.textContent = feedAll ? 'Show fewer' : 'Show all ' + sorted.length + ' alerts';
+    sorted.slice(0, feedAll ? 60 : feedMax).forEach(function (x) {
       var li = document.createElement('li'); if (/^⚠/.test(x.message)) li.className = 'warn';
       var t = document.createElement('time'); t.textContent = fmtTs(x.time);
       var mm = document.createElement('div'); mm.className = 'msg'; mm.textContent = x.message;
@@ -980,7 +989,35 @@
     text('v-when', 'Checked ' + ago(lastStatusTime));
     document.title = (problems.length ? '⚠ ' + problems.length + ' · ' : (live ? '● On air · ' : '')) + 'Abundant Stream';
   }
-  function tick() { renderStatus(); markFeeding(); renderEquipment(); renderHero(); renderRun(); renderVerdict(); }
+  // Layout mode: "live" from 30 min before a service to 15 min after it (or whenever Companion reports live or an
+  // extension), otherwise "setup". Panels move between the page and System details only when the mode changes.
+  var mode = null, checkUp = null;
+  function liveWindow() {
+    var n = nowDenver(), m = n.sec / 60;
+    return live || !!extendedUntil() || SERVICES.some(function (s) { return s.day === n.day && occurs(s, 0) && m >= s.start - 30 && m < s.end + 15; });
+  }
+  function promote(id, on) {
+    var el = $(id); if (!el) return;
+    if (on) { el.classList.add('promoted'); $('sys').parentNode.insertBefore(el, $('sys')); }
+    else { el.classList.remove('promoted'); ({ 's-path': $('sys-body-top'), 's-run': $('sys-grid'), 's-check': $('sys-grid') })[id].appendChild(el); }
+  }
+  function applyMode() {
+    var m = liveWindow() ? 'live' : 'setup';
+    var a = m === 'setup' ? nextAfter(null) : null, near = !!a && a.diffMin <= 30 * 60;
+    if (m === mode && near === checkUp) return;
+    mode = m; checkUp = near;
+    document.body.classList.toggle('mode-live', m === 'live'); document.body.classList.toggle('mode-setup', m === 'setup');
+    promote('s-path', m === 'live'); promote('s-run', m === 'live'); promote('s-check', m === 'setup' && near);
+    var rest = ['upload rate', 'church Mac'];
+    if (m !== 'live') rest.unshift('signal path');
+    if (m !== 'live') rest.push('run sheet');
+    if (!(m === 'setup' && near)) rest.push('day-before check');
+    rest.push('recent services');
+    text('sys-sum', rest.join(', ').replace(/^\w/, function (c) { return c.toUpperCase(); }));
+    feedMax = m === 'live' ? 5 : 3; renderFeed();
+    setTimeout(function () { drawWires(); renderChart(); }, 0);
+  }
+  function tick() { renderStatus(); markFeeding(); renderEquipment(); renderHero(); renderRun(); renderVerdict(); applyMode(); }
 
   // Ring the feed Restream is actually using (worker's feed detection).
   function markFeeding() {
