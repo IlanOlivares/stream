@@ -791,7 +791,7 @@ function mergePrep(base, subs) {
 
 // ---------- Subsplash fill-in notes: remember each newly published outline ----------
 // Subsplash has no public list of a church's notes, but /pages/latest returns the newest published one. Checked
-// every 15 minutes (and when the form opens), each new page is kept, so the form can offer recent outlines.
+// every 5 minutes (and when the form opens), each new page is kept, so the form can offer recent outlines.
 const NOTES_APP = 'SQZWT7';
 async function latestNote() {
   const r = await fetch('https://notes.subsplash.com/fill-in/api/pages/latest?appKey=' + NOTES_APP, { signal: AbortSignal.timeout(6000) });
@@ -809,7 +809,7 @@ async function knownNotes(env, refresh) {
   return list;
 }
 async function checkNotes(env, ts) {
-  if (new Date(ts).getUTCMinutes() % 15 !== 4) return 'nothing due';
+  if (new Date(ts).getUTCMinutes() % 5 !== 4) return 'nothing due';
   return (await knownNotes(env, true)).length + ' known';
 }
 // "I Will Restore - Pt 4" → series and part; anything else is treated as a one-off title.
