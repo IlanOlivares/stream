@@ -43,6 +43,10 @@ Runs every minute. It watches, alerts and turns Restream destinations off. It ne
   outline in the church's format (`/prep/draft`); picking an existing Subsplash outline drafts a description from
   it (`/prep/describe`). Drafted outlines are at `/prep/outline?date=…` for building in Subsplash. Without the key,
   the file is stored for 30 days (`/prep/file`) and drafted at setup. 25 drafts a day at most.
+- **Automatic setup:** `/prep/pending` lists form entries still to set up (what's left, the Spanish link, the drafted
+  outline, any Saturday replay, and whether shared items may change yet: permanent links and the Restream title wait
+  until every earlier service has ended). The Mac Mini's hourly scheduled task does the work in Chrome and marks each
+  step with `POST /prep/status {date, sid, step}`. A resend keeps progress and lists what changed (`updates`).
 - All times come from `schedule.json` (see the repo README).
 
 Routes: `/restream/status` (includes the feed), `/youtube/status`, `/history`, `/feed` (read by the status page);

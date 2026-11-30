@@ -772,6 +772,12 @@ function mergePrep(base, subs) {
     if (!replay) { if (sub.outline) row.outline = sub.outline; if (sub.description) row.description = sub.description; if (sub.kind) row.kind = sub.kind; if (sub.build) row.outlineToBuild = WORKER_URL + '/prep/outline?date=' + date; if (sub.file) row.notesFile = WORKER_URL + '/prep/file?id=' + sub.file; }
     if (!row.status || /needs info/i.test(row.status)) row.status = replay ? 'Needs upload' : 'Info in';
     row.submitted = sub.at;
+    const st = sub.setup || {};
+    if (!replay) {
+      for (const k of ['subsplash', 'links', 'restream']) if (st[k]) row[k] = 'Done';
+      if (st.subsplash && st.links && st.restream && (!sub.build || sub.outline)) row.status = 'Ready';
+      else if (st.subsplash || st.links || st.restream) row.status = 'Setting up';
+    }
   };
   for (const [date, sub] of Object.entries(subs || {})) {
     for (const svc of S.servicesOn(sched, date)) if (!svc.replay) put(date, svc, sub, false);
@@ -894,6 +900,72 @@ async function prepFile(req, env) {
   const id = crypto.randomUUID().slice(0, 12), name = String(req.headers.get('x-name') || 'notes').replace(/[^\w .()-]/g, '').slice(0, 80);
   await env.STATE.put('file_' + id, buf, { expirationTtl: 30 * 86400, metadata: { name, type: req.headers.get('content-type') || '' } });
   return { ok: true, id, name };
+}
+
+
+// ---------- Automatic setup: the Mac Mini's hourly scheduled task reads /prep/pending and marks steps done ----------
+// Shared items (permanent app links, Restream title and destinations) wait until every earlier service has ended, so a
+// Wednesday entry sent on Saturday doesn't change Sunday's links.
+function sharedAfter(date) {
+  const sched = SCHED || S.FALLBACK, now = Date.now(), today = denverDate(now);
+  const first = S.servicesOn(sched, date).filter(x => !x.replay).sort((a, b) => a.start - b.start)[0];
+  let wait = 0;
+  for (let d = today; d <= date; d = S.addDays(d, 1)) {
+    for (const s of S.servicesOn(sched, d)) {
+      if (d === date && first && s.start >= first.start) continue;
+      const endTs = Date.parse(utcIso(d, s.end)) + 5 * 60000;
+      if (endTs > now) wait = Math.max(wait, endTs);
+    }
+  }
+  return wait;
+}
+// Wednesday's Saturday replay (same title, description, outline) gets its own Subsplash stream in the Wednesday run.
+function replayFor(date) {
+  if (new Date(date + 'T12:00:00Z').getUTCDay() !== 3) return [];
+  for (let d = 1; d <= 3; d++) {
+    const later = S.addDays(date, d), rp = S.servicesOn(SCHED || S.FALLBACK, later).filter(x => x.replay);
+    if (rp.length) return rp.map(x => ({ date: later, key: x.key, label: x.label, start: x.start, end: x.end }));
+  }
+  return [];
+}
+async function prepPending(env) {
+  const subs = JSON.parse(await env.STATE.get('prep_sub') || '{}'), today = denverDate(Date.now()), out = [];
+  for (const [date, sub] of Object.entries(subs).sort()) {
+    if (date < today) continue;
+    const svcs = S.servicesOn(SCHED || S.FALLBACK, date).filter(x => !x.replay);
+    if (!svcs.length) continue;
+    const st = sub.setup || {}, needOutline = !!sub.build && !sub.outline;
+    const todo = ['subsplash', 'links', 'restream'].filter(k => !st[k]).concat(needOutline ? ['outline'] : []).concat((sub.updates || []).length ? ['update'] : []);
+    if (!todo.length) continue;
+    const sp = svcs.find(x => x.spanish);
+    const esLink = sp ? await env.STATE.get('es_link_' + date + '_' + sp.key) : null;
+    const draft = needOutline && sub.draft ? JSON.parse(await env.STATE.get('draft_' + sub.draft) || 'null') : null;
+    const wait = sharedAfter(date);
+    out.push({ date, sid: sub.sid, kind: sub.kind, title: sub.title, series: sub.series, part: sub.part,
+      streamTitle: '#ChurchOnline | ' + sub.title + ' | Abundant Church', description: sub.description || '',
+      services: svcs.map(x => ({ key: x.key, label: x.label, start: x.start, end: x.end, spanish: !!x.spanish, ktsm: !!x.ktsm })),
+      outline: sub.outline || null, buildOutline: needOutline, outlineHtml: draft ? draft.outline_html : null,
+      spanishKey: sp ? sp.key : null, spanishLink: esLink, todo, done: st,
+      updates: sub.updates || [], replays: replayFor(date),
+      sharedReady: !wait, sharedReadyAt: wait ? new Date(wait).toISOString() : null, by: sub.by, submitted: sub.at });
+  }
+  return out;
+}
+async function prepStatus(req, env) {
+  const b = await req.json().catch(() => ({}));
+  const subs = JSON.parse(await env.STATE.get('prep_sub') || '{}'), sub = subs[b.date];
+  if (!sub || !sub.sid || b.sid !== sub.sid) return { ok: false, error: 'unknown entry' };
+  if (!['subsplash', 'links', 'restream', 'outline', 'update'].includes(b.step)) return { ok: false, error: 'unknown step' };
+  if (b.step === 'update') { delete sub.updates; await env.STATE.put('prep_sub', JSON.stringify(subs)); return { ok: true }; }
+  if (b.step === 'outline') {
+    if (!/^https:\/\/notes\.subsplash\.com\/fill-in\/view\?page=[\w-]{4,20}$/.test(String(b.outline || ''))) return { ok: false, error: 'outline must be a notes.subsplash.com view link' };
+    sub.outline = b.outline;
+  } else {
+    if ((b.step === 'links' || b.step === 'restream') && sharedAfter(b.date) > 0) return { ok: false, error: 'earlier services have not ended yet' };
+    sub.setup = sub.setup || {}; sub.setup[b.step] = new Date().toISOString();
+  }
+  await env.STATE.put('prep_sub', JSON.stringify(subs));
+  return { ok: true, setup: sub.setup, outline: sub.outline || null };
 }
 
 // ---------- Weekly info form (/prep/form): the church sends series, part and outline link ----------
@@ -1057,10 +1129,18 @@ async function prepSubmit(req, env) {
   const subs = JSON.parse(await env.STATE.get('prep_sub') || '{}');
   for (const k of Object.keys(subs)) if (k < S.addDays(today, -7)) delete subs[k];
   const title = kind === 'series' ? series + ': Part ' + Number(part) : event, was = subs[date];
-  subs[date] = { kind, title, series: kind === 'series' ? series : null, part: kind === 'series' ? Number(part) : null, outline: outline || null, build: pick === 'draft', draft: draftId || null, file: fileId || null, description: description.slice(0, 800), by, at: new Date().toISOString() };
+  subs[date] = { kind, title, series: kind === 'series' ? series : null, part: kind === 'series' ? Number(part) : null, outline: outline || null, build: pick === 'draft', draft: draftId || null, file: fileId || null, description: description.slice(0, 800), by, at: new Date().toISOString(), sid: crypto.randomUUID().replace(/-/g, '').slice(0, 16), setup: {} };
+  // A resend for a day that's already (partly) set up keeps its progress; what changed is listed so the setup
+  // task edits the existing streams instead of making new ones.
+  if (was && was.sid) {
+    const nw = subs[date]; nw.sid = was.sid; nw.setup = was.setup || {};
+    if (!nw.outline && was.outline && !nw.build) nw.outline = was.outline;
+    const changed = ['title', 'description', 'outline'].filter(k => (nw[k] || '') !== (was[k] || ''));
+    if (Object.keys(nw.setup).length && (changed.length || (was.updates || []).length)) nw.updates = [...new Set((was.updates || []).concat(changed))];
+  }
   await env.STATE.put('prep_sub', JSON.stringify(subs));
-  await notify(`📝 ${was ? 'Updated info' : 'Info in'} for ${day.label}: ${title}${kind === 'oneoff' ? ' (one-off)' : ''}${by ? ' (from ' + by + ')' : ''}. ${pick === 'draft' ? 'Outline drafted from the notes, to build in Subsplash. ' : outline ? '' : fileId ? 'Sermon notes file attached. ' : 'No outline. '}${description ? 'Description included.' : 'No description, one is needed.'} Ask Claude to set up ${day.services}.`, 'prep', { Click: PAGES });
-  return [true, `Thanks! ${day.label} is set to “${title}”. Ilan has been notified.`];
+  await notify(`📝 ${was ? 'Updated info' : 'Info in'} for ${day.label}: ${title}${kind === 'oneoff' ? ' (one-off)' : ''}${by ? ' (from ' + by + ')' : ''}. ${pick === 'draft' ? 'Outline drafted from the notes, to build in Subsplash. ' : outline ? '' : fileId ? 'Sermon notes file attached. ' : 'No outline. '}${description ? 'Description included.' : 'No description, one is needed.'} Claude will set up ${day.services} within the hour.`, 'prep', { Click: PAGES });
+  return [true, `Thanks! ${day.label} is set to “${title}”. It will be set up automatically within the hour, and Ilan has been notified.`];
 }
 // The Spanish OBS streams with the channel's reusable "Default stream key", so new Spanish events are bound to it.
 // Found by name among the channel's keys; else the key the last broadcast used; remembered in KV once found.
@@ -1405,6 +1485,8 @@ export default {
       const fn = path === '/prep/draft' ? prepDraft : path === '/prep/describe' ? prepDescribe : prepFile;
       try { return pjson(await fn(req, env)); } catch (e) { return pjson({ ok: false, error: 'Drafting failed: ' + String(e.message || e).slice(0, 160) }); }
     }
+    if (path === '/prep/pending') return pjson({ now: new Date().toISOString(), pending: await prepPending(env) });
+    if (path === '/prep/status' && req.method === 'POST') return pjson(await prepStatus(req, env));
     if (path === '/prep/outline') {
       // The drafted fill-in outline for a service day (?date=YYYY-MM-DD), shown as HTML and as code to paste into Subsplash.
       const subs = JSON.parse(await env.STATE.get('prep_sub') || '{}'), sub = subs[new URL(req.url).searchParams.get('date') || ''];
