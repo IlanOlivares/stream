@@ -254,6 +254,7 @@ async function restreamStatus(req, env, ctx) {
 import './schedule.js';
 const S = globalThis.AbundantSchedule;
 const PAGES = 'https://ilanolivares.github.io/stream/';
+const WORKER_URL = 'https://abundant-stream.proud-base-a9ba.workers.dev';
 let SCHED = null, SCHED_AT = 0;
 async function loadSchedule(env) {
   if (SCHED && Date.now() - SCHED_AT < 5 * 60000) return SCHED;
@@ -773,7 +774,7 @@ function mergePrep(base, subs) {
     let row = out.services.find(x => x.key === svc.key && x.date === date);
     if (!row) { row = { date, service: svc.label, key: svc.key, subsplash: 'Not set', links: 'Not set', restream: 'Not set' }; out.services.push(row); }
     row.title = sub.title;
-    if (!replay) { if (sub.outline) row.outline = sub.outline; if (sub.description) row.description = sub.description; if (sub.kind) row.kind = sub.kind; }
+    if (!replay) { if (sub.outline) row.outline = sub.outline; if (sub.description) row.description = sub.description; if (sub.kind) row.kind = sub.kind; if (sub.build) row.outlineToBuild = WORKER_URL + '/prep/outline?date=' + date; if (sub.file) row.notesFile = WORKER_URL + '/prep/file?id=' + sub.file; }
     if (!row.status || /needs info/i.test(row.status)) row.status = replay ? 'Needs upload' : 'Info in';
     row.submitted = sub.at;
   };
@@ -818,6 +819,88 @@ function parseNoteTitle(t) {
   return m ? { series: m[1].trim(), part: Number(m[2]) } : { title: String(t).trim() };
 }
 
+
+// ---------- Drafting with Claude (needs the ANTHROPIC_API_KEY secret) ----------
+// Sermon notes → series/part or event name, a Subsplash description and a fill-in outline in the church's own
+// format. The browser reads the file (PDF as base64, Word/pasted text as plain text); the worker only adds the
+// instructions, so it stays inside the free plan's CPU limit.
+const DRAFT_MODEL = 'claude-sonnet-5-5';
+const DESC_RULES = 'one paragraph, 3 to 4 sentences, warm and inviting, about the theme of the message, written for people deciding to watch; no scripture references, no bullet points, no quotes. Example of the style: "In this new series we take a powerful look at the dangers of living an offended life. What begins as a small irritation or disappointment can grow into anger, bitterness, and a negative attitude that affects our relationships, steals our joy, and hinders our walk with God. Discover how offense becomes a spiritual trap and why we must learn to recognize it and get over it."';
+const OUTLINE_RULES = 'HTML for a Subsplash fill-in notes page, in exactly this church\'s format: first line <b><h2>{Series} - Pt {N}</b></h2> (or <b><h2>{Event name}</b></h2> for a one-off), then the main scripture passage on its own line, then nested <ul>/<li> lists. Each passage or section is <li><em><b>{Reference} - </b>{one-line summary}</em></li> followed by a nested <ul> of key words as <li><b>{Word} - </b>{short definition or meaning}</li>. Put {note} on its own line after each major section and at the end. Use only <b>, <em>, <h2>, <ul>, <li>. Follow the sermon notes faithfully; do not invent points or scriptures that are not in them.';
+const DRAFT_TOOL = { name: 'service_info', description: 'Return the service details drafted from the sermon notes.', input_schema: { type: 'object', properties: {
+  kind: { type: 'string', enum: ['series', 'oneoff'], description: 'series if the notes name a series and part number, otherwise oneoff' },
+  series: { type: 'string', description: 'Series name without the part, e.g. "I Will Restore" (series only)' },
+  part: { type: 'integer', description: 'Part number (series only)' },
+  event: { type: 'string', description: 'Event or message name (oneoff only), e.g. "Holidazzle"' },
+  description: { type: 'string', description: 'Subsplash stream description: ' + DESC_RULES },
+  outline_html: { type: 'string', description: OUTLINE_RULES }
+}, required: ['kind', 'description', 'outline_html'] } };
+async function claude(env, contentJson, tool, maxTokens) {
+  // contentJson is a JSON array string of content blocks, already safe to splice in.
+  const body = '{"model":"' + DRAFT_MODEL + '","max_tokens":' + (maxTokens || 4000) + ',"tools":' + JSON.stringify([tool]) + ',"tool_choice":{"type":"tool","name":"' + tool.name + '"},"messages":[{"role":"user","content":' + contentJson + '}]}';
+  const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', body, headers: { 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' }, signal: AbortSignal.timeout(90000) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error((j.error && j.error.message) || 'Claude ' + r.status);
+  const use = (j.content || []).find(c => c.type === 'tool_use');
+  if (!use) throw new Error('No draft came back');
+  return use.input;
+}
+function codeOk(env, code) {
+  const a = new TextEncoder().encode(String(code || '')), b = new TextEncoder().encode(env.PREP_CODE || '\u0000');
+  let diff = a.length ^ b.length; for (let i = 0; i < Math.max(a.length, b.length); i++) diff |= (a[i] || 0) ^ (b[i] || 0);
+  return !diff && !!env.PREP_CODE;
+}
+async function draftBudget(env) {
+  const k = 'draft_n_' + denverDate(Date.now()), n = Number(await env.STATE.get(k) || 0);
+  if (n >= 25) return false;
+  await env.STATE.put(k, String(n + 1), { expirationTtl: 2 * 86400 });
+  return true;
+}
+// POST /prep/draft  headers: x-code, x-kind: pdf|text, x-name (file name); body: base64 PDF or plain text.
+async function prepDraft(req, env) {
+  if (!codeOk(env, req.headers.get('x-code'))) return { ok: false, error: 'That passcode didn\'t match.' };
+  if (!env.ANTHROPIC_API_KEY) return { ok: false, off: true, error: 'Automatic drafting isn\'t turned on yet. The file will be sent along with the form and Ilan will draft it.' };
+  if (!(await draftBudget(env))) return { ok: false, error: 'Too many drafts today. Please fill in the form by hand.' };
+  const kind = req.headers.get('x-kind'), raw = await req.text();
+  if (!raw || raw.length > 14e6) return { ok: false, error: 'That file is empty or larger than 10 MB.' };
+  const ask = { type: 'text', text: 'These are the sermon notes for an upcoming Abundant Church service. Draft the stream details with the service_info tool.' };
+  let content;
+  if (kind === 'pdf') {
+    if (raw.indexOf('"') !== -1 || raw.indexOf('\\') !== -1) return { ok: false, error: 'That PDF couldn\'t be read.' };
+    content = '[{"type":"document","source":{"type":"base64","media_type":"application/pdf","data":"' + raw + '"}},' + JSON.stringify(ask) + ']';
+  } else content = JSON.stringify([{ type: 'text', text: 'Sermon notes:\n\n' + raw.slice(0, 200000) }, ask]);
+  const d = await claude(env, content, DRAFT_TOOL, 6000);
+  const id = crypto.randomUUID().slice(0, 12);
+  await env.STATE.put('draft_' + id, JSON.stringify({ outline_html: d.outline_html, at: Date.now() }), { expirationTtl: 30 * 86400 });
+  return { ok: true, id, kind: d.kind, series: d.series || '', part: d.part || '', event: d.event || '', description: d.description || '', outline_html: d.outline_html || '' };
+}
+// POST /prep/describe  headers: x-code; body: the picked outline's URL. Reads the public notes page and drafts a description.
+const DESC_TOOL = { name: 'description', description: 'Return the stream description.', input_schema: { type: 'object', properties: { description: { type: 'string', description: DESC_RULES } }, required: ['description'] } };
+async function prepDescribe(req, env) {
+  if (!codeOk(env, req.headers.get('x-code'))) return { ok: false, error: 'Enter the passcode first.' };
+  if (!env.ANTHROPIC_API_KEY) return { ok: false, off: true };
+  const u = (await req.text()).trim(), hid = (u.match(/[?&]page=([\w-]{4,20})/) || [])[1];
+  if (!hid) return { ok: false, error: 'Not a Subsplash outline link.' };
+  const cache = await env.STATE.get('desc_' + hid);
+  if (cache) return { ok: true, description: cache, cached: true };
+  if (!(await draftBudget(env))) return { ok: false, error: 'Too many drafts today.' };
+  const p = (await (await fetch('https://notes.subsplash.com/fill-in/api/pages/view?hid=' + hid, { signal: AbortSignal.timeout(8000) })).json()).page;
+  if (!p || !p.content) return { ok: false, error: 'Couldn\'t read that outline.' };
+  const text = String(p.title || '') + '\n\n' + String(p.content).replace(/\{note\}/g, '').replace(/<[^>]+>/g, ' ').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').slice(0, 20000);
+  const d = await claude(env, JSON.stringify([{ type: 'text', text: 'Fill-in notes outline for an upcoming Abundant Church service:\n\n' + text + '\n\nWrite the stream description with the description tool.' }]), DESC_TOOL, 600);
+  await env.STATE.put('desc_' + hid, d.description, { expirationTtl: 30 * 86400 });
+  return { ok: true, description: d.description };
+}
+// POST /prep/file  headers: x-code, x-name; body: the raw file. Kept 30 days when drafting is off, for Ilan to work from.
+async function prepFile(req, env) {
+  if (!codeOk(env, req.headers.get('x-code'))) return { ok: false, error: 'That passcode didn\'t match.' };
+  const buf = await req.arrayBuffer();
+  if (!buf.byteLength || buf.byteLength > 10e6) return { ok: false, error: 'That file is empty or larger than 10 MB.' };
+  const id = crypto.randomUUID().slice(0, 12), name = String(req.headers.get('x-name') || 'notes').replace(/[^\w .()-]/g, '').slice(0, 80);
+  await env.STATE.put('file_' + id, buf, { expirationTtl: 30 * 86400, metadata: { name, type: req.headers.get('content-type') || '' } });
+  return { ok: true, id, name };
+}
+
 // ---------- Weekly info form (/prep/form): the church sends series, part and outline link ----------
 const FORM_DAYS = 14;
 function formDays() {
@@ -833,52 +916,127 @@ function formPage(env, msg, ok, notes) {
   const opts = days.map(d => `<option value="${d.date}">${esc(d.label)} (${esc(d.services)})</option>`).join('');
   const noteOpts = notesList.map(n => { const p = parseNoteTitle(n.title);
     return `<option value="${esc(n.url)}" data-series="${esc(p.series || '')}" data-part="${p.part || ''}" data-title="${esc(p.title || '')}">${esc(n.title)} · ${esc(new Date(n.publish).toLocaleDateString('en-US', { timeZone: TZ, month: 'short', day: 'numeric' }))}</option>`; }).join('');
+  const ai = !!env.ANTHROPIC_API_KEY;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Weekly service info</title><meta name="robots" content="noindex">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..800&family=Geist+Mono:wght@400;500&display=swap">
 <style>
-:root{--bg:#fff;--surface:#f2f2f0;--ink:#1d1c1b;--ink-2:#57534f;--ink-3:#6f6b67;--line:#dfdfdb;--ok:#16884a;--ok-bg:#e6f3ea;--warn:#8a5300;--warn-bg:#fbefd9;--pill:#1d1c1b;--pill-ink:#fff;color-scheme:light dark}
-@media (prefers-color-scheme:dark){:root{--bg:#161514;--surface:#211f1e;--ink:#f3f1ed;--ink-2:#cfcbc6;--ink-3:#a39e98;--line:#33302e;--ok:#8fdcb0;--ok-bg:#16301f;--warn:#ffd9a0;--warn-bg:#3a2a12;--pill:#f3f1ed;--pill-ink:#161514}}
+:root{--bg:#fff;--surface:#f2f2f0;--ink:#1d1c1b;--ink-2:#57534f;--ink-3:#6f6b67;--line:#dfdfdb;--line-2:#c9c9c4;--ok:#16884a;--ok-bg:#e6f3ea;--warn:#8a5300;--warn-bg:#fbefd9;--pill:#1d1c1b;--pill-ink:#fff;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#161514;--surface:#211f1e;--ink:#f3f1ed;--ink-2:#cfcbc6;--ink-3:#a39e98;--line:#33302e;--line-2:#4a4643;--ok:#8fdcb0;--ok-bg:#16301f;--warn:#ffd9a0;--warn-bg:#3a2a12;--pill:#f3f1ed;--pill-ink:#161514}}
 *{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Geist,system-ui,sans-serif}
-main{max-width:620px;margin:0 auto;padding:32px 16px 64px}
+main{max-width:640px;margin:0 auto;padding:32px 16px 64px}
 h1{font-size:clamp(40px,9vw,64px);line-height:.9;font-weight:800;letter-spacing:-.065em;margin:8px 0 14px;text-transform:lowercase}h1::after{content:"."}
+h2{font-size:24px;line-height:1;font-weight:700;letter-spacing:-.045em;margin:0;text-transform:lowercase}h2::after{content:"."}
 .k{font:12px "Geist Mono",ui-monospace,monospace;color:var(--ink-3)}p{color:var(--ink-2);margin:0 0 24px}
-form{background:var(--surface);border-radius:24px;padding:24px;display:grid;gap:18px}
+form{display:grid;gap:12px}.card{background:var(--surface);border-radius:24px;padding:24px;display:grid;gap:18px}
+.step{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
 label,fieldset{display:grid;gap:6px;font-weight:600;letter-spacing:-.01em}label span,.hint{font-weight:400;color:var(--ink-3);font-size:14px}
 fieldset{border:0;padding:0;margin:0}legend{padding:0;margin-bottom:6px}
 input,select,textarea{font:16px Geist,system-ui,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px 14px;width:100%}
 select{appearance:none;-webkit-appearance:none;padding-right:44px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%236f6b67' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 16px center;background-size:12px 8px}
-textarea{min-height:110px;resize:vertical}input:focus,select:focus,textarea:focus{outline:2px solid var(--ink);outline-offset:1px}
+textarea{min-height:120px;resize:vertical}input:focus,select:focus,textarea:focus{outline:2px solid var(--ink);outline-offset:1px}
 .row{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:12px}
+.drop{display:grid;place-items:center;text-align:center;gap:6px;border:1.5px dashed var(--line-2);border-radius:18px;padding:28px 16px;background:var(--bg);cursor:pointer;font-weight:400}
+.drop b{font-weight:600}.drop.over{border-color:var(--ink)}.drop input{position:absolute;width:1px;height:1px;opacity:0}
+.drop:focus-within{outline:2px solid var(--ink);outline-offset:2px}
+.status{font-size:14px;color:var(--ink-2);display:flex;align-items:center;gap:10px;min-height:20px}.status.no{color:var(--warn)}.status.ok{color:var(--ok)}
+.spin{width:14px;height:14px;border-radius:50%;border:2px solid var(--line-2);border-top-color:var(--ink);animation:sp .8s linear infinite}@keyframes sp{to{transform:rotate(1turn)}}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}}
+.linkbtn{background:none;border:0;padding:0;font:500 14px Geist,system-ui,sans-serif;color:var(--ink-2);text-decoration:underline;cursor:pointer;justify-self:start}
 .seg{display:inline-flex;background:var(--bg);border-radius:999px;padding:3px;gap:2px;justify-self:start}
 .seg input{position:absolute;opacity:0;width:1px;height:1px}.seg label{display:block;font-weight:500;font-size:14px;padding:8px 16px;border-radius:999px;cursor:pointer;color:var(--ink-2)}
 .seg input:checked+label{background:var(--pill);color:var(--pill-ink)}.seg input:focus-visible+label{outline:2px solid var(--ink);outline-offset:2px}
-button{justify-self:start;border:0;border-radius:999px;background:var(--pill);color:var(--pill-ink);font:600 15px Geist,system-ui,sans-serif;height:48px;padding:0 24px;cursor:pointer}
+details{background:var(--bg);border-radius:14px;padding:12px 14px;border:1px solid var(--line)}summary{cursor:pointer;font-weight:600}
+.preview{font-size:14px;line-height:1.55;color:var(--ink);margin-top:10px;max-height:340px;overflow:auto}.preview h2{font-size:18px;text-transform:none;margin:4px 0 8px}.preview h2::after{content:none}.preview ul{padding-left:20px;margin:4px 0}
+button.go{justify-self:start;border:0;border-radius:999px;background:var(--pill);color:var(--pill-ink);font:600 15px Geist,system-ui,sans-serif;height:48px;padding:0 24px;cursor:pointer}
 .msg{border-radius:16px;padding:14px 16px;margin-bottom:18px;font-weight:500}.msg.ok{background:var(--ok-bg);color:var(--ok)}.msg.no{background:var(--warn-bg);color:var(--warn)}
 </style></head><body><main>
 <div class="k">abundant church livestream</div><h1>weekly service info</h1>
-<p>Send this once per service day. The Sunday entry covers all three Sunday services, and Wednesday's also covers a Saturday replay. The Spanish YouTube event is created automatically.</p>
+<p>Send this once per service day. Start with the sermon notes and the rest fills in. The Sunday entry covers all three Sunday services, and Wednesday's also covers a Saturday replay.</p>
 ${msg ? `<div class="msg ${ok ? 'ok' : 'no'}" role="status">${esc(msg)}</div>` : ''}
 ${env.PREP_CODE ? `<form method="post" action="/prep/submit" id="f">
+<input type="hidden" name="draft_id" id="draft_id"><input type="hidden" name="file_id" id="file_id">
+<section class="card" aria-labelledby="h1s">
+<div class="step"><h2 id="h1s">sermon notes</h2><span class="k">step 1</span></div>
+<label>Team passcode<input name="code" id="code" type="password" required autocomplete="off"></label>
+<label class="drop" id="drop"><input type="file" id="file" accept=".pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain">
+<b>Upload the sermon notes</b><span class="hint">PDF or Word, up to 10 MB. ${ai ? 'The title, description and fill-in outline are drafted from it.' : 'Ilan will draft the title, description and outline from it.'}</span></label>
+<button type="button" class="linkbtn" id="paste-toggle">Or paste the notes as text</button>
+<label id="paste-row" hidden>Notes text<textarea id="paste" placeholder="Paste the sermon notes here"></textarea><button type="button" class="linkbtn" id="paste-go">Use these notes</button></label>
+<div class="status" id="st" role="status" aria-live="polite"></div>
+<span class="hint">No notes yet? Skip this step and fill in step 2 by hand.</span>
+</section>
+<section class="card" aria-labelledby="h2s">
+<div class="step"><h2 id="h2s">service details</h2><span class="k">step 2</span></div>
 <label>Service day<select name="date" required>${opts}</select></label>
-<label>Message Outline<span>The three newest outlines published in Subsplash. Picking one fills in the series and part. Not listed? Choose “Other” and paste its link.</span>
-<select name="outline_pick" id="pick" required><option value="" disabled selected>Choose an outline…</option>${noteOpts}<option value="none">No outline for this service</option><option value="other">Other: paste a link</option></select></label>
+<label>Message Outline<span>The three newest outlines published in Subsplash. If the team has already made this week's, pick it. Otherwise use the one drafted from the notes.</span>
+<select name="outline_pick" id="pick" required><option value="" disabled selected>Choose an outline…</option>${noteOpts}<option value="draft" id="opt-draft" disabled>New outline from the notes (Ilan builds it)</option><option value="none">No outline for this service</option><option value="other">Other: paste a link</option></select></label>
 <label id="other" hidden>Outline link<input name="outline" id="outline" type="url" placeholder="https://notes.subsplash.com/fill-in/view?page=…"></label>
+<details id="prev-box" hidden><summary>Preview the drafted outline</summary><div class="preview" id="prev"></div></details>
 <fieldset><legend>Kind of service</legend><div class="seg" role="radiogroup">
 <input type="radio" name="kind" id="k-s" value="series" checked><label for="k-s">Part of a series</label>
 <input type="radio" name="kind" id="k-o" value="oneoff"><label for="k-o">One-off event</label></div></fieldset>
 <div class="row" id="series-row"><label>Series name<input name="series" id="series" maxlength="80" placeholder="I Will Restore"></label><label>Part<input name="part" id="part" inputmode="numeric" pattern="[0-9]{1,2}" maxlength="2" placeholder="5"></label></div>
 <label id="title-row" hidden>Event name<span>Shown as the stream title, e.g. “#ChurchOnline | Holidazzle | Abundant Church”</span><input name="title" id="title" maxlength="80" placeholder="Holidazzle"></label>
-<label>Description <span>Optional. Leave blank and Ilan will write one from the outline.</span><textarea name="description" maxlength="800"></textarea></label>
+<label>Description<span id="desc-hint">${ai ? 'Drafted automatically from the notes or the outline you pick. Edit it freely.' : 'Optional. Leave blank and Ilan will write one from the outline.'}</span><textarea name="description" id="desc" maxlength="800"></textarea></label>
 <label>Your name<input name="by" maxlength="40" autocomplete="name"></label>
-<label>Passcode<input name="code" type="password" required autocomplete="off"></label>
-<button type="submit">Send service info</button></form>
+<button type="submit" class="go">Send service info</button>
+</section></form>
 <script>
-(function(){var pick=document.getElementById('pick'),other=document.getElementById('other'),url=document.getElementById('outline'),ks=document.getElementById('k-s'),ko=document.getElementById('k-o'),sr=document.getElementById('series-row'),tr=document.getElementById('title-row'),se=document.getElementById('series'),pa=document.getElementById('part'),ti=document.getElementById('title');
+(function(){
+var AI=${ai ? 'true' : 'false'},$=function(i){return document.getElementById(i)};
+var pick=$('pick'),other=$('other'),url=$('outline'),ks=$('k-s'),ko=$('k-o'),sr=$('series-row'),tr=$('title-row'),se=$('series'),pa=$('part'),ti=$('title'),desc=$('desc'),st=$('st'),code=$('code');
+var autoDesc='',busy=false,draft=null;
+function status(t,cls,spin){st.className='status'+(cls?' '+cls:'');st.replaceChildren();if(spin){var s=document.createElement('span');s.className='spin';st.appendChild(s);}st.appendChild(document.createTextNode(t||''));}
 function kind(){var one=ko.checked;sr.hidden=one;tr.hidden=!one;se.required=!one;pa.required=!one;ti.required=one;}
-function fromPick(){var o=pick.options[pick.selectedIndex];other.hidden=pick.value!=='other';url.required=pick.value==='other';
- if(o&&o.dataset.series){ks.checked=true;se.value=o.dataset.series;pa.value=o.dataset.part;}else if(o&&o.dataset.title){ko.checked=true;ti.value=o.dataset.title;}kind();}
-pick.addEventListener('change',fromPick);ks.addEventListener('change',kind);ko.addEventListener('change',kind);fromPick();})();
+function setDesc(t){if(!desc.value.trim()||desc.value===autoDesc){desc.value=t;autoDesc=t;}}
+function needCode(){if(!code.value){status('Enter the team passcode first.','no');code.focus();return true;}return false;}
+function describe(u){if(!AI||!u||!code.value)return;if(desc.value.trim()&&desc.value!==autoDesc)return;
+ $('desc-hint').textContent='Drafting a description from the outline…';
+ fetch('/prep/describe',{method:'POST',headers:{'x-code':code.value},body:u}).then(function(r){return r.json()}).then(function(j){
+  $('desc-hint').textContent=j.ok?'Drafted from the outline. Edit it freely.':(j.error||'Couldn\\'t draft a description.');if(j.ok)setDesc(j.description);
+ }).catch(function(){$('desc-hint').textContent='Couldn\\'t draft a description.';});}
+function fillDraft(){if(!draft)return;if(draft.kind==='oneoff'){ko.checked=true;ti.value=draft.event||'';}else{ks.checked=true;se.value=draft.series||'';pa.value=draft.part||'';}setDesc(draft.description||'');}
+function fromPick(){var o=pick.options[pick.selectedIndex];other.hidden=pick.value!=='other';url.required=pick.value==='other';$('prev-box').hidden=pick.value!=='draft';if(pick.value==='draft')fillDraft();
+ if(o&&o.dataset.series){ks.checked=true;se.value=o.dataset.series;pa.value=o.dataset.part;describe(o.value);}else if(o&&o.dataset.title){ko.checked=true;ti.value=o.dataset.title;describe(o.value);}kind();}
+pick.addEventListener('change',fromPick);ks.addEventListener('change',kind);ko.addEventListener('change',kind);kind();
+function norm(x){return String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');}
+function applyDraft(j){
+ $('draft_id').value=j.id;var od=$('opt-draft');od.disabled=false;draft=j;
+ fillDraft();kind();
+ var pv=$('prev');pv.innerHTML=String(j.outline_html||'').replace(/<(?!\\/?(b|em|h2|ul|li|br)\\b)[^>]*>/gi,'').replace(/\\{note\\}/g,'<span class="hint">[note space]</span>');
+ // The team may have already published this week's outline: prefer it.
+ var match=null;for(var i=0;i<pick.options.length;i++){var o=pick.options[i];if(o.dataset.series&&norm(o.dataset.series)===norm(j.series)&&String(o.dataset.part)===String(j.part))match=o;if(o.dataset.title&&j.event&&norm(o.dataset.title)===norm(j.event))match=o;}
+ if(match){pick.value=match.value;other.hidden=true;$('prev-box').hidden=true;status('Filled in from the notes. The team already published this outline in Subsplash, so it\\'s selected.','ok');}
+ else{pick.value='draft';other.hidden=true;$('prev-box').hidden=false;status('Filled in from the notes, including a new fill-in outline. Check step 2, then send.','ok');}
+}
+function send(kindHdr,body,name,ctype){if(busy)return;busy=true;
+ status(AI?'Reading the notes and drafting… this takes about 20 seconds.':'Uploading…','',true);
+ var path=AI?'/prep/draft':'/prep/file';
+ fetch(path,{method:'POST',headers:{'x-code':code.value,'x-kind':kindHdr,'x-name':name||'notes','content-type':ctype||'text/plain'},body:body}).then(function(r){return r.json()}).then(function(j){
+  busy=false;if(!j.ok){status(j.error||'Something went wrong.','no');return;}
+  if(AI)applyDraft(j);else{$('file_id').value=j.id;status('Attached '+j.name+'. Fill in step 2 and send; Ilan will draft the rest.','ok');}
+ }).catch(function(){busy=false;status('The upload failed. Check the connection and try again.','no');});}
+function b64(buf){var s='',b=new Uint8Array(buf),CH=0x8000;for(var i=0;i<b.length;i+=CH)s+=String.fromCharCode.apply(null,b.subarray(i,i+CH));return btoa(s);}
+function docxText(buf){return new Promise(function(res,rej){if(!window.JSZip){var sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';sc.onload=function(){go()};sc.onerror=rej;document.head.appendChild(sc);}else go();
+ function go(){JSZip.loadAsync(buf).then(function(z){return z.file('word/document.xml').async('string')}).then(function(x){res(x.replace(/<w:tab\\/>/g,'\\t').replace(/<\\/w:p>/g,'\\n').replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'"))}).catch(rej);}});}
+var pending=null;
+function handle(f){if(!f)return;if(!code.value){pending=f;status('Enter the team passcode and the notes will be read.','no');code.focus();return;}pending=null;if(f.size>10e6){status('That file is larger than 10 MB.','no');return;}
+ var n=f.name.toLowerCase(),rd=new FileReader();
+ rd.onload=function(){var buf=rd.result;
+  if(!AI){send(n.endsWith('.pdf')?'pdf':'text',buf,f.name,f.type||'application/octet-stream');return;}
+  if(n.endsWith('.pdf'))send('pdf',b64(buf),f.name);
+  else if(n.endsWith('.docx'))docxText(buf).then(function(t){send('text',t,f.name)}).catch(function(){status('That Word file couldn\\'t be read. Try saving it as PDF.','no')});
+  else send('text',new TextDecoder().decode(buf),f.name);};
+ rd.readAsArrayBuffer(f);}
+$('file').addEventListener('change',function(e){handle(e.target.files[0]);e.target.value='';});
+code.addEventListener('change',function(){if(pending&&code.value)handle(pending);});
+var drop=$('drop');['dragenter','dragover'].forEach(function(t){drop.addEventListener(t,function(e){e.preventDefault();drop.classList.add('over');});});
+['dragleave','drop'].forEach(function(t){drop.addEventListener(t,function(e){e.preventDefault();drop.classList.remove('over');});});
+drop.addEventListener('drop',function(e){handle(e.dataTransfer.files[0]);});
+$('paste-toggle').addEventListener('click',function(){$('paste-row').hidden=!$('paste-row').hidden;});
+$('paste-go').addEventListener('click',function(){var t=$('paste').value.trim();if(!t||needCode())return;if(AI)send('text',t,'pasted');else{send('text',new Blob([t],{type:'text/plain'}),'notes.txt');}});
+})();
 </script>` : '<div class="msg no">The form isn\'t turned on yet.</div>'}
 </main></body></html>`;
 }
@@ -889,14 +1047,14 @@ async function prepSubmit(req, env) {
   const today = denverDate(Date.now()), tries = Number(await env.STATE.get('prep_n_' + today) || 0);
   if (tries >= 30) return [false, 'Too many submissions today. Please text Ilan instead.'];
   await env.STATE.put('prep_n_' + today, String(tries + 1), { expirationTtl: 2 * 86400 });
-  const a = new TextEncoder().encode(g('code')), b = new TextEncoder().encode(env.PREP_CODE);
-  let diff = a.length ^ b.length; for (let i = 0; i < Math.max(a.length, b.length); i++) diff |= (a[i] || 0) ^ (b[i] || 0);
-  if (diff) return [false, 'That passcode didn\'t match.'];
+  if (!codeOk(env, g('code'))) return [false, 'That passcode didn\'t match.'];
   const date = g('date'), kind = g('kind') === 'oneoff' ? 'oneoff' : 'series', series = g('series').replace(/\s+/g, ' '), part = g('part'), event = g('title').replace(/\s+/g, ' ');
-  const pick = g('outline_pick'), outline = pick === 'other' ? g('outline') : pick === 'none' ? '' : pick, description = g('description'), by = g('by').slice(0, 40);
+  const draftId = /^[\w-]{6,40}$/.test(g('draft_id')) ? g('draft_id') : '', fileId = /^[\w-]{6,40}$/.test(g('file_id')) ? g('file_id') : '';
+  const pick = g('outline_pick'), outline = pick === 'other' ? g('outline') : (pick === 'none' || pick === 'draft') ? '' : pick, description = g('description'), by = g('by').slice(0, 40);
   const day = formDays().find(d => d.date === date);
   if (!day) return [false, 'Pick one of the listed service days.'];
   if (!pick) return [false, 'Choose an outline, or “No outline for this service”.'];
+  if (pick === 'draft' && !draftId) return [false, 'The drafted outline was lost. Read the notes file again, or pick another outline option.'];
   if (kind === 'series' && (!series || series.length > 80)) return [false, 'Add the series name.'];
   if (kind === 'series' && !/^\d{1,2}$/.test(part)) return [false, 'The part should be a number, like 5.'];
   if (kind === 'oneoff' && (!event || event.length > 80)) return [false, 'Add the event name.'];
@@ -904,9 +1062,9 @@ async function prepSubmit(req, env) {
   const subs = JSON.parse(await env.STATE.get('prep_sub') || '{}');
   for (const k of Object.keys(subs)) if (k < S.addDays(today, -7)) delete subs[k];
   const title = kind === 'series' ? series + ': Part ' + Number(part) : event, was = subs[date];
-  subs[date] = { kind, title, series: kind === 'series' ? series : null, part: kind === 'series' ? Number(part) : null, outline: outline || null, description: description.slice(0, 800), by, at: new Date().toISOString() };
+  subs[date] = { kind, title, series: kind === 'series' ? series : null, part: kind === 'series' ? Number(part) : null, outline: outline || null, build: pick === 'draft', draft: draftId || null, file: fileId || null, description: description.slice(0, 800), by, at: new Date().toISOString() };
   await env.STATE.put('prep_sub', JSON.stringify(subs));
-  await notify(`📝 ${was ? 'Updated info' : 'Info in'} for ${day.label}: ${title}${kind === 'oneoff' ? ' (one-off)' : ''}${by ? ' (from ' + by + ')' : ''}. ${outline ? '' : 'No outline. '}${description ? 'Description included.' : 'No description, one is needed.'} Ask Claude to set up ${day.services}.`, 'prep', { Click: PAGES });
+  await notify(`📝 ${was ? 'Updated info' : 'Info in'} for ${day.label}: ${title}${kind === 'oneoff' ? ' (one-off)' : ''}${by ? ' (from ' + by + ')' : ''}. ${pick === 'draft' ? 'Outline drafted from the notes, to build in Subsplash. ' : outline ? '' : fileId ? 'Sermon notes file attached. ' : 'No outline. '}${description ? 'Description included.' : 'No description, one is needed.'} Ask Claude to set up ${day.services}.`, 'prep', { Click: PAGES });
   return [true, `Thanks! ${day.label} is set to “${title}”. Ilan has been notified.`];
 }
 const ytId = u => { const m = u && String(u).match(/(?:live\/|v=|youtu\.be\/)([\w-]{11})/); return m ? m[1] : null; };
@@ -1032,6 +1190,7 @@ async function setupCheck(env, date) {
     const notDone = live.filter(s => { const r = rows.find(x => x.key === s.key); return !r || r.subsplash !== 'Done'; });
     add(!notDone.length, notDone.length ? `Subsplash: ${notDone.map(s => s.short).join(', ')} not scheduled yet` : `Subsplash stream${live.length > 1 ? 's' : ''} scheduled`);
     const outline = await shareTarget(SHARE.outline).catch(() => '');
+    if (row && !row.outline && row.outlineToBuild) add(false, 'Message Outline: drafted from the notes, not built in Subsplash yet'); else
     if (row && row.kind === 'oneoff' && !row.outline) add(true, 'Message Outline: none for this one-off event'); else
     add(!!row && !!row.outline && normUrl(outline) === normUrl(row.outline), !row || !row.outline ? 'Message Outline: no outline yet' : normUrl(outline) === normUrl(row.outline) ? 'Message Outline link points to this week\'s outline' : 'Message Outline link still points to an older outline');
     const esLink = (row && row.spanish) || (first.spanish ? await env.STATE.get('es_link_' + date + '_' + first.key) : null);
@@ -1235,6 +1394,24 @@ export default {
     ENV_REF = env;
     if (path === '/prep') return new Response(JSON.stringify(await prepJson()), { headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json', 'cache-control': 'no-store' } });
     if (path === '/prep/form') return new Response(formPage(env, null, false, await knownNotes(env, true).catch(() => [])), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY' } });
+    const pjson = (o, st) => new Response(JSON.stringify(o), { status: st || 200, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+    if (req.method === 'POST' && ['/prep/draft', '/prep/describe', '/prep/file'].includes(path)) {
+      const fn = path === '/prep/draft' ? prepDraft : path === '/prep/describe' ? prepDescribe : prepFile;
+      try { return pjson(await fn(req, env)); } catch (e) { return pjson({ ok: false, error: 'Drafting failed: ' + String(e.message || e).slice(0, 160) }); }
+    }
+    if (path === '/prep/outline') {
+      // The drafted fill-in outline for a service day (?date=YYYY-MM-DD), shown as HTML and as code to paste into Subsplash.
+      const subs = JSON.parse(await env.STATE.get('prep_sub') || '{}'), sub = subs[new URL(req.url).searchParams.get('date') || ''];
+      const d = sub && sub.draft ? JSON.parse(await env.STATE.get('draft_' + sub.draft) || 'null') : null;
+      if (!d) return html('<p>No drafted outline for that day.</p>', 404);
+      return html('<h2>' + esc(sub.title) + ': drafted outline</h2><div style="background:#fff;color:#111;padding:16px;border-radius:12px">' + d.outline_html.replace(/<(?!\/?(b|em|h2|ul|li|br)\b)[^>]*>/gi, '') + '</div><h3>Code to paste into Subsplash</h3><textarea style="width:100%;height:320px">' + esc(d.outline_html) + '</textarea>');
+    }
+    if (path === '/prep/file' && req.method === 'GET') {
+      const id = new URL(req.url).searchParams.get('id') || '';
+      const f = await env.STATE.getWithMetadata('file_' + id, { type: 'arrayBuffer' });
+      if (!f || !f.value) return new Response('Not found', { status: 404 });
+      return new Response(f.value, { headers: { 'content-type': (f.metadata && f.metadata.type) || 'application/octet-stream', 'content-disposition': 'attachment; filename="' + ((f.metadata && f.metadata.name) || 'notes') + '"' } });
+    }
     if (path === '/prep/submit' && req.method === 'POST') {
       const [ok, msg] = await prepSubmit(req, env).catch(e => [false, 'Something went wrong: ' + (e.message || e)]);
       return new Response(formPage(env, msg, ok, await knownNotes(env, false).catch(() => [])), { status: ok ? 200 : 400, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY' } });

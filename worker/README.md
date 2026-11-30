@@ -38,6 +38,11 @@ Runs every minute. It watches, alerts and turns Restream destinations off. It ne
 - **Weekly info form:** `/prep/form` lets the church send series, part, outline link (and optionally a description)
   for a service day, protected by the `PREP_CODE` passcode. Saved in KV and laid over prep.json at `/prep`
   (the status page, digest, day-before check and Spanish event title all read it); a 📝 alert goes to the phone.
+- **Drafting from sermon notes:** with the `ANTHROPIC_API_KEY` secret, the form's first step reads an uploaded PDF,
+  Word file or pasted notes and drafts the series/part (or event name), the Subsplash description and a fill-in
+  outline in the church's format (`/prep/draft`); picking an existing Subsplash outline drafts a description from
+  it (`/prep/describe`). Drafted outlines are at `/prep/outline?date=…` for building in Subsplash. Without the key,
+  the file is stored for 30 days (`/prep/file`) and drafted at setup. 25 drafts a day at most.
 - All times come from `schedule.json` (see the repo README).
 
 Routes: `/restream/status` (includes the feed), `/youtube/status`, `/history`, `/feed` (read by the status page);
@@ -47,5 +52,5 @@ Routes: `/restream/status` (includes the feed), `/youtube/status`, `/history`, `
 `/youtube/connect?ch=en|es` (only work while that sign-in is missing).
 
 Secrets (Cloudflare → Settings → Variables and Secrets): `RESTREAM_CLIENT_ID`, `RESTREAM_CLIENT_SECRET`,
-`NTFY_TOKEN`, `PREP_CODE` (form passcode), `YOUTUBE_API_KEY`, `YT_CLIENT_ID`, `YT_CLIENT_SECRET` (Google sign-in for managing the two
+`NTFY_TOKEN`, `PREP_CODE` (form passcode), `ANTHROPIC_API_KEY` (form drafting, optional), `YOUTUBE_API_KEY`, `YT_CLIENT_ID`, `YT_CLIENT_SECRET` (Google sign-in for managing the two
 YouTube channels). State is kept in the `STATE` KV namespace.
