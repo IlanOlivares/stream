@@ -1144,44 +1144,6 @@
     if (/sun/.test(l)) return /12:30/.test(l) ? 'sun1230' : /10:45/.test(l) ? 'sun1045' : /9:00/.test(l) ? 'sun9' : null;
     return null;
   }
-  function renderTrend(list) {
-    var box = $('trend-chart'), pts = (list || []).filter(function (h) { return h.peakViewers && histKey(h); });
-    var dates = []; pts.forEach(function (h) { if (dates.indexOf(h.date) < 0) dates.push(h.date); });
-    dates.sort(); dates = dates.slice(-24);
-    $('s-trend').hidden = dates.length < 2;
-    if (dates.length < 2) return;
-    // Plot by week: Sunday and the Wednesday before it share a column.
-    var weeks = []; dates.forEach(function (d) { var dt = new Date(d + 'T12:00:00Z'), wd = dt.getUTCDay(); dt.setUTCDate(dt.getUTCDate() + (wd ? 7 - wd : 0)); var w = dt.toISOString().slice(0, 10); if (weeks.indexOf(w) < 0) weeks.push(w); });
-    weeks.sort(); weeks = weeks.slice(-12);
-    function weekOf(d) { var dt = new Date(d + 'T12:00:00Z'), wd = dt.getUTCDay(); dt.setUTCDate(dt.getUTCDate() + (wd ? 7 - wd : 0)); return dt.toISOString().slice(0, 10); }
-    var W = 720, H = 240, L = 40, R = 86, T = 12, B = 28, max = 0;
-    pts.forEach(function (h) { if (weeks.indexOf(weekOf(h.date)) >= 0) max = Math.max(max, h.peakViewers); });
-    var step = max > 400 ? 100 : max > 200 ? 50 : max > 80 ? 20 : 10, top = Math.ceil(max / step) * step || step;
-    var x = function (i) { return L + (weeks.length === 1 ? 0 : i / (weeks.length - 1) * (W - L - R)); }, y = function (v) { return T + (1 - v / top) * (H - T - B); };
-    var ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg');
-    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); svg.setAttribute('role', 'img');
-    function el(tag, a) { var e = document.createElementNS(ns, tag); Object.keys(a).forEach(function (k) { e.setAttribute(k, a[k]); }); svg.appendChild(e); return e; }
-    for (var v = 0; v <= top; v += step) { el('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: 'var(--line)', 'stroke-width': 1 }); var tl = el('text', { x: L - 8, y: y(v) + 4, 'text-anchor': 'end', fill: 'var(--ink-3)', 'font-size': 11, 'font-family': 'var(--mono)' }); tl.textContent = v; }
-    weeks.forEach(function (w, i) { if (weeks.length > 6 && i % 2 && i !== weeks.length - 1) return; var t = el('text', { x: x(i), y: H - 8, 'text-anchor': 'middle', fill: 'var(--ink-3)', 'font-size': 11, 'font-family': 'var(--mono)' }); t.textContent = new Date(w + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' }).toLowerCase(); });
-    var lg = document.createElement('div'); lg.className = 'lg'; var summary = [], labels = [];
-    TREND.forEach(function (sr) {
-      var series = weeks.map(function (w, i) { var h = pts.filter(function (p) { return histKey(p) === sr.key && weekOf(p.date) === w; })[0]; return h ? { i: i, v: h.peakViewers, d: h.date } : null; }).filter(Boolean);
-      if (!series.length) return;
-      var d = series.map(function (p, k) { return (k ? 'L' : 'M') + x(p.i).toFixed(1) + ' ' + y(p.v).toFixed(1); }).join(' ');
-      var a = { d: d, fill: 'none', stroke: sr.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }; if (sr.dash) a['stroke-dasharray'] = sr.dash;
-      el('path', a);
-      series.forEach(function (p) { var c = el('circle', { cx: x(p.i), cy: y(p.v), r: 4, fill: sr.color, stroke: 'var(--surface)', 'stroke-width': 2 }); var tt = document.createElementNS(ns, 'title'); tt.textContent = sr.name + ', ' + new Date(p.d + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' }) + ': ' + p.v + ' viewers'; c.appendChild(tt); });
-      var lp = series[series.length - 1]; labels.push({ y: y(lp.v), x: x(lp.i), name: sr.name, color: sr.color });
-      var it = document.createElement('span'), ic = document.createElement('i'); ic.style.background = sr.color; it.append(ic, sr.name); lg.appendChild(it);
-      summary.push(sr.name + ' latest ' + lp.v);
-    });
-    // Direct labels at the line ends, nudged apart so they don't overlap.
-    labels.sort(function (a, b) { return a.y - b.y; }); for (var k = 1; k < labels.length; k++) if (labels[k].y - labels[k - 1].y < 14) labels[k].y = labels[k - 1].y + 14;
-    labels.forEach(function (lb) { var t = el('text', { x: lb.x + 9, y: lb.y + 4, fill: 'var(--ink-2)', 'font-size': 11.5 }); t.textContent = lb.name; });
-    svg.setAttribute('aria-label', 'Peak YouTube viewers per service by week. ' + summary.join(', ') + '.');
-    box.replaceChildren(lg, svg);
-    text('trend-note', 'Peak YouTube viewers, last ' + weeks.length + ' weeks');
-  }
   // Recent services (written by the worker after each service)
   function renderHistory(list) {
     var tb = $('hist'); if (!list || !list.length) return; tb.replaceChildren();
