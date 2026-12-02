@@ -837,12 +837,27 @@
     });
     box.appendChild(g);
   }
+  // The day's Spanish YouTube event, asked of the worker (it's created at noon the day before). Fetched when the
+  // service changes and every 10 minutes, not on every render, to keep YouTube calls low.
+  var esLinks = {}, esAsked = {};
+  function spanishFor(s) {
+    if (!s || !s.only) return null;
+    var sp = SERVICES.find(function (x) { return x.only === s.only && x.spanish && !x.replay; });
+    if (!sp) return null;
+    var k = s.only + '_' + sp.key;
+    if (!esAsked[k] || Date.now() - esAsked[k] > 600000) {
+      esAsked[k] = Date.now();
+      fetch(WORKER + '/youtube/spanish?date=' + s.only + String.fromCharCode(38) + 'key=' + sp.key).then(function (r) { return r.json(); })
+        .then(function (j) { var v = j && j.ok && j.link ? j.link : null; if (v !== (esLinks[k] || null)) { esLinks[k] = v; renderLinks(); } }).catch(function () {});
+    }
+    return esLinks[k] || null;
+  }
   function renderLinks() {
     var box = $('links'); box.replaceChildren();
     if (!prep) return;
     var a = activeService(), p = prepFor(a.s, a.current ? 0 : a.daysAway);
     if (!p) p = prep.services.find(function (x) { return x.outline || x.spanish; });
-    var cl = prep.channel_links || {}, es = (yt && yt.es && yt.es.id) ? 'https://youtube.com/live/' + yt.es.id : (p && p.spanish);
+    var cl = prep.channel_links || {}, es = (yt && yt.es && yt.es.id) ? 'https://youtube.com/live/' + yt.es.id : (spanishFor(a.s) || (p && p.spanish));
     var ttl = p && p.title && !/waiting/i.test(p.title) ? p.title : null;
     linkGroup(box, a.current ? 'This service' : 'Next service', ttl || (a.s ? a.s.label : ''), [
       { label: 'Message outline', href: p && p.outline, note: 'Subsplash notes', missing: 'Not sent yet' },
