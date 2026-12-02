@@ -919,7 +919,9 @@ function sharedAfter(date) {
   for (let d = today; d <= date; d = S.addDays(d, 1)) {
     for (const s of S.servicesOn(sched, d)) {
       if (d === date && first && s.start >= first.start) continue;
-      const endTs = Date.parse(utcIso(d, s.end)) + 5 * 60000;
+      // +25 min: after a day's last service the worker turns Restream destinations off until end+20, so the next
+      // service's Restream setup must not start before then or it would be undone.
+      const endTs = Date.parse(utcIso(d, s.end)) + 25 * 60000;
       if (endTs > now) wait = Math.max(wait, endTs);
     }
   }
@@ -946,7 +948,8 @@ async function prepPending(env) {
     const sp = svcs.find(x => x.spanish);
     const esLink = sp ? await env.STATE.get('es_link_' + date + '_' + sp.key) : null;
     const draft = needOutline && sub.draft ? JSON.parse(await env.STATE.get('draft_' + sub.draft) || 'null') : null;
-    const wait = sharedAfter(date);
+    // An extended service's destination turn-off is still pending (checkDeferred): hold shared steps until it has run.
+    const wait = sharedAfter(date) || (await env.STATE.get('deferred_off') ? Date.now() + 15 * 60000 : 0);
     out.push({ date, sid: sub.sid, kind: sub.kind, title: sub.title, series: sub.series, part: sub.part,
       streamTitle: '#ChurchOnline | ' + sub.title + ' | Abundant Church', description: sub.description || '',
       services: svcs.map(x => ({ key: x.key, label: x.label, start: x.start, end: x.end, spanish: !!x.spanish, ktsm: !!x.ktsm })),
@@ -967,7 +970,7 @@ async function prepStatus(req, env) {
     if (!/^https:\/\/notes\.subsplash\.com\/fill-in\/view\?page=[\w-]{4,20}$/.test(String(b.outline || ''))) return { ok: false, error: 'outline must be a notes.subsplash.com view link' };
     sub.outline = b.outline;
   } else {
-    if ((b.step === 'links' || b.step === 'restream') && sharedAfter(b.date) > 0) return { ok: false, error: 'earlier services have not ended yet' };
+    if ((b.step === 'links' || b.step === 'restream') && (sharedAfter(b.date) > 0 || await env.STATE.get('deferred_off'))) return { ok: false, error: 'earlier services have not ended yet' };
     sub.setup = sub.setup || {}; sub.setup[b.step] = new Date().toISOString();
   }
   await env.STATE.put('prep_sub', JSON.stringify(subs));
