@@ -837,14 +837,20 @@ const DRAFT_TOOL = { name: 'service_info', description: 'Return the service deta
   outline_html: { type: 'string', description: OUTLINE_RULES }
 }, required: ['kind', 'description', 'outline_html'] } };
 async function claude(env, contentJson, tool, maxTokens) {
-  // contentJson is a JSON array string of content blocks, already safe to splice in.
-  const body = '{"model":"' + DRAFT_MODEL + '","max_tokens":' + (maxTokens || 4000) + ',"tools":' + JSON.stringify([tool]) + ',"tool_choice":{"type":"tool","name":"' + tool.name + '"},"messages":[{"role":"user","content":' + contentJson + '}]}';
+  // contentJson is a JSON array string of content blocks, already safe to splice in. Newer models don't accept a forced
+  // tool_choice, so the tool is offered with "auto" and a system instruction to call it; a JSON reply in text is
+  // accepted as a fallback.
+  const sys = 'Answer only by calling the ' + tool.name + ' tool exactly once, filling every field. Write no other text.';
+  const body = '{"model":"' + DRAFT_MODEL + '","max_tokens":' + (maxTokens || 4000) + ',"system":' + JSON.stringify(sys) + ',"tools":' + JSON.stringify([tool]) + ',"tool_choice":{"type":"auto"},"messages":[{"role":"user","content":' + contentJson + '}]}';
   const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', body, headers: { 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' }, signal: AbortSignal.timeout(90000) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error((j.error && j.error.message) || 'Claude ' + r.status);
-  const use = (j.content || []).find(c => c.type === 'tool_use');
-  if (!use) throw new Error('No draft came back');
-  return use.input;
+  const use = (j.content || []).find(c => c.type === 'tool_use' && c.name === tool.name);
+  if (use) return use.input;
+  const txt = (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n');
+  const a = txt.indexOf('{'), b = txt.lastIndexOf('}');
+  if (a >= 0 && b > a) { try { return JSON.parse(txt.slice(a, b + 1)); } catch {} }
+  throw new Error('No draft came back');
 }
 function codeOk(env, code) {
   const a = new TextEncoder().encode(String(code || '')), b = new TextEncoder().encode(env.PREP_CODE || '\u0000');
