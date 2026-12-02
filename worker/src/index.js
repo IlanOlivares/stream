@@ -1235,7 +1235,8 @@ async function prepSubmit(req, env) {
   // task edits the existing streams instead of making new ones.
   if (was && was.sid) {
     const nw = subs[date]; nw.sid = was.sid; nw.setup = was.setup || {};
-    if (!nw.outline && was.outline && !nw.build) nw.outline = was.outline;
+    // Keep the outline already in place, including one Claude built from this same draft (so it isn't built twice).
+    if (!nw.outline && was.outline && (!nw.build || (nw.draft && nw.draft === was.draft))) nw.outline = was.outline;
     const changed = ['title', 'description', 'outline'].filter(k => (nw[k] || '') !== (was[k] || ''));
     if (Object.keys(nw.setup).length && (changed.length || (was.updates || []).length)) nw.updates = [...new Set((was.updates || []).concat(changed))];
   }
