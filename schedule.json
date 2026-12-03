@@ -4,7 +4,7 @@
     { "key": "sun9", "day": "Sun", "start": "09:00", "end": "10:25", "label": "Sunday 9:00 am", "spanish": true, "ktsm": true },
     { "key": "sun1045", "day": "Sun", "start": "10:45", "end": "12:10", "label": "Sunday 10:45 am", "liveCheck": "10:40" },
     { "key": "sun1230", "day": "Sun", "start": "12:30", "end": "14:00", "label": "Sunday 12:30 pm", "liveCheck": "12:25" },
-    { "key": "wed", "day": "Wed", "start": "18:30", "end": "20:00", "label": "Wednesday 6:30 pm", "spanish": true },
+    { "key": "wed", "day": "Wed", "start": "18:30", "end": "20:05", "label": "Wednesday 6:30 pm", "spanish": true },
     { "key": "sat", "day": "Sat", "start": "17:00", "end": "18:30", "label": "Saturday 5:00 pm replay", "replay": true }
   ],
   "skip": [],
