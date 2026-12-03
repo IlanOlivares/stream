@@ -1481,6 +1481,34 @@ async function checkAudio(env, ts) {
   return 'en ' + en + 's, es ' + es + 's';
 }
 
+// ---------- Extend button: confirm each press ----------
+// Companion reports extend_min (minutes queued before the normal end) and end_until (the new end, epoch seconds,
+// once the normal end has passed). The effective end is compared with the last one announced; any move later
+// means a press registered, so Ilan gets the new end time. Nothing is written unless it changes.
+async function checkExtend(env, ts) {
+  const now = denverClock(ts), date = denverDate(ts);
+  // The latest-starting service already under way (Sunday's windows overlap).
+  const svc = SERVICES.filter(x => now.min >= x.start - 10 && now.min <= x.end + 120).sort((a, b) => b.start - a.start)[0];
+  const latest = await latestStatus();
+  const fresh = latest && ts / 1000 - latest.time <= 180;
+  let eff = 0;
+  if (svc && fresh && latest.j.live === '1') {
+    const until = Number(latest.j.end_until || 0), ext = Number(latest.j.extend_min || 0);
+    if (until > 0) eff = until;
+    else if (ext > 0) eff = Math.floor(Date.parse(utcIso(date, svc.end)) / 1000) + ext * 60;
+  }
+  const raw = await env.STATE.get('ext_seen');
+  const seen = raw ? JSON.parse(raw) : null;
+  if (!eff) { if (seen && fresh) await env.STATE.delete('ext_seen'); return 'no extension'; }
+  if (seen && seen.date === date && eff <= seen.until) return 'extended to ' + clock(eff);
+  const base = Math.floor(Date.parse(utcIso(date, svc.end)) / 1000);
+  const total = Math.round((eff - base) / 60);
+  const again = seen && seen.date === date;
+  await notify(`⏱️ ${again ? 'Extended again' : 'Extend worked'}: ${svc.label} now ends at ${clock(eff)} (${total} min past the normal end). The stream and destinations stay on until then.`, 'extend,ok');
+  await env.STATE.put('ext_seen', JSON.stringify({ date, until: eff }), { expirationTtl: 86400 });
+  return 'announced ' + clock(eff);
+}
+
 // ---------- YouTube's own view of the stream (needs the YouTube sign-ins) ----------
 // The active broadcast's bound stream reports YouTube's ingestion health (good / ok / bad / noData) and issues
 // such as a low bitrate. Asked only during service windows.
@@ -1563,7 +1591,7 @@ export default {
     if (env.STATE) jobs.push(writeHistory(env, event.scheduledTime || Date.now()));
     const ts = event.scheduledTime || Date.now();
     LATEST = undefined;
-    if (env.STATE) jobs.push(checkFeed(env, ts), checkAudio(env, ts), checkDeferred(env, ts), checkDigest(env, ts));
+    if (env.STATE) jobs.push(checkFeed(env, ts), checkAudio(env, ts), checkExtend(env, ts), checkDeferred(env, ts), checkDigest(env, ts));
     if (env.STATE && env.YT_CLIENT_ID) jobs.push(checkYtHealth(env, ts));
     jobs.push(checkHealthArrived(env, ts));
     if (env.STATE) jobs.push(checkSetup(env, ts), checkNotes(env, ts));
