@@ -404,7 +404,7 @@
   // Does service s happen daysAway days from today? Dated entries only on their date; weekly ones unless skipped.
   function occurs(s, daysAway) { var d = denverDateStr(daysAway); return s.only ? s.only === d : !(s.skip || []).includes(d); }
 
-  var yt = null, feedDown = false, lastStatus = null, lastStatusTime = 0, alerts = [], prep = null, rs = null, rsTime = 0;
+  var yt = null, feedDown = false, lastStatus = null, lastStatusTime = 0, alerts = [], prep = null, rs = null, rsTime = 0, rsOkTime = 0;
 
   function $(id) { return document.getElementById(id); }
   function text(id, v) { $(id).textContent = v; }
@@ -916,7 +916,11 @@
   }
   function loadRestream() {
     fetch(RESTREAM_URL).then(function (r) { return r.json(); }).then(function (j) {
-      if (j && j.t >= rsTime) { rs = j; rsTime = j.t; renderRestream(); markFeeding(); renderFeedbar(); }
+      if (!j || j.t < rsTime) return;
+      // One unreadable answer keeps the last good one; "can't be read" shows only after 3 minutes of failures.
+      if (j.ok || !rs || !rs.ok || j.t - rsOkTime >= 180) rs = j;
+      if (j.ok) rsOkTime = j.t;
+      rsTime = j.t; renderRestream(); markFeeding(); renderFeedbar();
     }).catch(function () {});
   }
 
@@ -1195,7 +1199,7 @@
           var row = prep.services.find(function (p) { return p.key === s.key && p.date === date; }) ||
             { date: date, title: 'Waiting for info', status: s.replay ? 'Needs upload' : 'Needs info' };
           row = Object.assign({}, row, { service: s.label, start: s.start, replay: s.replay, daysAway: d, svc: s });
-          if (s.replay) { var ri = replayInfo[date]; row.status = ri ? (ri.ok ? 'Replay set' : 'Replay missing') : 'Replay'; row.replayText = ri && ri.ok ? ri.text.replace(/^.*\((.*)\).*$/, 'Scheduled in Restream for $1').replace(/ ([AP])M/, function (m, a) { return ' ' + a.toLowerCase() + 'm'; }) : ''; }
+          if (s.replay) { var ri = replayInfo[date]; row.status = ri ? (ri.ok ? 'Replay set' : 'Replay missing') : 'Replay'; row.replayText = !ri ? '' : ri.ok ? ri.text.replace(/^.*\((.*)\).*$/, 'Scheduled in Restream for $1').replace(/ ([AP])M/, function (m, a) { return ' ' + a.toLowerCase() + 'm'; }) : /not scheduled/i.test(ri.text) ? '' : ri.text.replace(/^\w+ replay is s/, 'S'); }
           var prev = rows[rows.length - 1];
           if (prev && prev.date === date && !s.replay && !prev.replay && prev.title === row.title && prev.status === row.status) {
             prev.times = (prev.times || [clock(prev.start)]).concat(clock(s.start));
@@ -1210,7 +1214,8 @@
     weekRows().filter(function (r) { return r.replay && r.daysAway <= 3; }).forEach(function (r) {
       fetch(WORKER + '/setup/check?date=' + r.date).then(function (x) { return x.json(); }).then(function (j) {
         var it = j && j.now && (j.now.items || []).filter(function (i) { return /replay/i.test(i.text); })[0];
-        if (it) { replayInfo[r.date] = it; renderWeek(); renderNow(); }
+        // ok: null means the worker couldn't read Restream: keep what we knew rather than call it missing.
+        if (it && typeof it.ok === 'boolean') { replayInfo[r.date] = it; renderWeek(); renderNow(); }
       }).catch(function () {});
     });
   }
@@ -1233,7 +1238,7 @@
   }
   function rowStatus(r) {
     var map = { 'Ready': ['Set up and good to go', 'ok'], 'Done': ['Done', 'g'], 'Setting up': ['Setup in progress, runs on its own', 'g'], 'Info in': ['Info in, setup within the hour', 'g'],
-      'Needs info': ['Message not sent yet', 'w'], 'Needs upload': ['Replay of Wednesday\u2019s service', 'g'], 'Replay': ['Replay of Wednesday\u2019s service', 'g'], 'Replay missing': ['Not scheduled in Restream yet', 'w'],
+      'Needs info': ['Message not sent yet', 'w'], 'Needs upload': ['Replay of Wednesday\u2019s service', 'g'], 'Replay': ['Replay of Wednesday\u2019s service', 'g'], 'Replay missing': [r.replayText || 'Not scheduled in Restream yet', 'w'],
       'Replay set': [r.replayText && /^Scheduled/.test(r.replayText) ? r.replayText : 'Scheduled in Restream', 'ok'], 'Not set': ['Not set up yet', 'w'] };
     return map[r.status] || [r.status, 'g'];
   }
@@ -1309,7 +1314,7 @@
     var needs = problemsNow.map(function (p) { return ['', p]; });
     if (!lw && items.length && diffOk()) items.filter(function (i) { return !i.ok && !/replay/i.test(i.text); }).forEach(function (i) { needs.push(['', i.text]); });
     rows.filter(function (r) { return r.daysAway <= 3 && r.replay && r.status === 'Replay missing'; }).forEach(function (r) {
-      needs.push([r.daysAway <= 1 ? '' : 'info', rowDay(r) + '’s replay isn’t scheduled in Restream yet.']);
+      needs.push([r.daysAway <= 1 ? '' : 'info', r.replayText ? rowDay(r) + '’s replay: ' + r.replayText.charAt(0).toLowerCase() + r.replayText.slice(1) + '.' : rowDay(r) + '’s replay isn’t scheduled in Restream yet.']);
     });
     var curSvc = win || (lw ? a.s : null);
     rows.filter(function (r) { return r.daysAway <= 2 && !r.replay && r.status === 'Needs info' && !(curSvc && r.daysAway === 0 && r.svc === curSvc); }).slice(0, 1).forEach(function (r) {
