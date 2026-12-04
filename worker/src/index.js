@@ -1045,16 +1045,21 @@ function formPage(env, msg, ok, notes) {
     return `<option value="${esc(n.url)}" data-series="${esc(p.series || '')}" data-part="${p.part || ''}" data-title="${esc(p.title || '')}">${esc(n.title)} (published ${esc(new Date(n.publish).toLocaleDateString('en-US', { timeZone: TZ, month: 'short', day: 'numeric' }))})</option>`; }).join('');
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Service info</title><meta name="robots" content="noindex">
-<meta name="theme-color" content="#fbeeea" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0e1420" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#fbeeea">
+<script>
+/* Opened from the dashboard: ?from=dashboard&theme=light|dark|auto. Keep both for this tab so the page matches the dashboard. */
+(function(){var d=document.documentElement,q=location.search;try{var t=/[?&]theme=(light|dark|auto)(&|$)/.exec(q);if(t)sessionStorage.setItem('theme',t[1]);if(/[?&]from=dashboard/.test(q))sessionStorage.setItem('fromDash','1');var m=sessionStorage.getItem('theme');if(m==='light'||m==='dark')d.setAttribute('data-theme',m);if(sessionStorage.getItem('fromDash'))d.classList.add('in-dash')}catch(e){}
+var m2=d.getAttribute('data-theme'),dark=m2==='dark'||(!m2&&matchMedia('(prefers-color-scheme: dark)').matches);document.querySelector('meta[name="theme-color"]').setAttribute('content',dark?'#0e1420':'#fbeeea')})();
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..700&display=swap">
 <style>
-:root{--bg:#fbeeea;--card:#fffaf8;--sunk:#f6e0da;--line:#efd6cf;--line-2:#dfc6bf;--ink:#2a1714;--ink-2:#7a5d58;--ink-3:#a68b85;--rose:#e2483d;--ok:#185c40;--ok-dot:#26996a;--ok-bg:#e0f2e8;--warn:#8f5506;--warn-bg:#fbebcd;--pill:#2a1714;--pill-ink:#fffaf8;--shadow:0 8px 24px rgba(60,20,10,.08);--font:"Bricolage Grotesque",system-ui,-apple-system,"Segoe UI",sans-serif;color-scheme:light}
-@media (prefers-color-scheme:dark){:root{--bg:#0e1420;--card:#172031;--sunk:#1f2a3e;--line:#243047;--line-2:#33415c;--ink:#eef2f8;--ink-2:#a9b4c7;--ink-3:#6f7c93;--rose:#ff6b6b;--ok:#a3ecc9;--ok-dot:#4cd39a;--ok-bg:#11302a;--warn:#f8d08a;--warn-bg:#33290f;--pill:#eef2f8;--pill-ink:#0e1420;--shadow:0 8px 24px rgba(0,0,0,.35);color-scheme:dark}}
+:root{--bg:#fbeeea;--card:#fffaf8;--sunk:#f6e0da;--soft:#f6e0da;--idle:#d6bfb9;--dock:rgba(255,250,248,.92);--line:#efd6cf;--line-2:#dfc6bf;--ink:#2a1714;--ink-2:#7a5d58;--ink-3:#a68b85;--rose:#e2483d;--ok:#185c40;--ok-dot:#26996a;--ok-bg:#e0f2e8;--warn:#8f5506;--warn-bg:#fbebcd;--pill:#2a1714;--pill-ink:#fffaf8;--shadow:0 8px 24px rgba(60,20,10,.08);--font:"Bricolage Grotesque",system-ui,-apple-system,"Segoe UI",sans-serif;color-scheme:light}
+:root[data-theme=dark]{--bg:#0e1420;--card:#172031;--sunk:#1f2a3e;--soft:#1f2a3e;--idle:#3b4760;--dock:rgba(23,32,49,.92);--line:#243047;--line-2:#33415c;--ink:#eef2f8;--ink-2:#a9b4c7;--ink-3:#6f7c93;--rose:#ff6b6b;--ok:#a3ecc9;--ok-dot:#4cd39a;--ok-bg:#11302a;--warn:#f8d08a;--warn-bg:#33290f;--pill:#eef2f8;--pill-ink:#0e1420;--shadow:0 8px 24px rgba(0,0,0,.35);color-scheme:dark}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0e1420;--card:#172031;--sunk:#1f2a3e;--soft:#1f2a3e;--idle:#3b4760;--dock:rgba(23,32,49,.92);--line:#243047;--line-2:#33415c;--ink:#eef2f8;--ink-2:#a9b4c7;--ink-3:#6f7c93;--rose:#ff6b6b;--ok:#a3ecc9;--ok-dot:#4cd39a;--ok-bg:#11302a;--warn:#f8d08a;--warn-bg:#33290f;--pill:#eef2f8;--pill-ink:#0e1420;--shadow:0 8px 24px rgba(0,0,0,.35);color-scheme:dark}}
 *,*::before,*::after{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--font);-webkit-font-smoothing:antialiased}
 main{max-width:640px;margin:0 auto;padding:22px 16px 72px}
-.brand{display:flex;align-items:center;gap:10px;font-weight:650;font-size:17px;letter-spacing:-.01em;color:var(--ink);margin-bottom:34px}
-.brand::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--rose);box-shadow:0 0 0 4px color-mix(in srgb,var(--rose) 22%,transparent)}
+.brand{display:block;font-weight:700;font-size:18px;letter-spacing:-.01em;color:var(--ink);margin-bottom:34px}
 h1{font-size:clamp(36px,8vw,52px);line-height:1;font-weight:700;letter-spacing:-.045em;margin:0 0 12px}
 .lede{color:var(--ink-2);font-size:17px;margin:0 0 28px;max-width:46ch}
 .card{background:var(--card);border:0;border-radius:28px;padding:24px;box-shadow:var(--shadow)}
@@ -1108,26 +1113,13 @@ button.go:focus-visible,button.sec:focus-visible{outline:2px solid var(--rose);o
 .summary{font-size:15px;color:var(--ink-2);margin:0}.summary b{color:var(--ink);font-weight:650}
 .msg{border-radius:20px;padding:16px 18px;margin-bottom:18px;font-weight:550}.msg.ok{background:var(--ok-bg);color:var(--ok)}.msg.no{background:var(--warn-bg);color:var(--warn)}
 @media (max-width:520px){.opts.two{grid-template-columns:minmax(0,1fr)}.card{padding:20px;border-radius:24px}.unlock{grid-template-columns:minmax(0,1fr)}}
-/* Opened from the dashboard (?from=dashboard): the dashboard's header and section tabs, and a way back. The team's direct link stays plain. */
-.bar,.back{display:none}
-.in-dash .bar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;max-width:1180px;margin:0 auto;padding:18px 18px 0}
-.in-dash .bar .brand{margin:0}.in-dash main>.brand{display:none}
-.in-dash .back{display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:15px;color:var(--ink-2);text-decoration:none;margin-bottom:22px}
-.bar a{color:inherit;text-decoration:none}
-.views{display:flex;gap:4px;background:var(--sunk);border-radius:999px;padding:4px}
-.views a{height:36px;padding:0 20px;border-radius:999px;font-weight:600;font-size:15px;color:var(--ink-2);display:inline-flex;align-items:center;gap:7px}
-.views a svg{display:none;width:22px;height:22px}
-.views a[aria-current]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(60,20,10,.08)}
-.bar a:focus-visible,.back:focus-visible{outline:2px solid var(--rose);outline-offset:2px;border-radius:999px}
-@media (max-width:820px){.in-dash{padding-bottom:96px}.in-dash .bar{grid-template-columns:1fr}
-.in-dash .views{position:fixed;z-index:10;left:14px;right:14px;bottom:max(14px,env(safe-area-inset-bottom));height:66px;border-radius:24px;background:color-mix(in srgb,var(--card) 92%,transparent);box-shadow:var(--shadow);padding:6px;justify-content:space-around;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
-.views a{flex:1;height:54px;flex-direction:column;justify-content:center;gap:3px;padding:0;font-size:11.5px;border-radius:18px}.views a svg{display:block}
-.views a[aria-current]{background:none;box-shadow:none;color:var(--rose)}}
+/* Opened from the dashboard: the shared header (shell.js) with the section tabs, on-air pill and theme button. */
+.in-dash body{padding:max(18px,env(safe-area-inset-top)) 18px 0}
+.in-dash main{padding:0 0 72px}.in-dash main>.brand{display:none}
+@media (display-mode:standalone){.in-dash body{padding-top:calc(env(safe-area-inset-top) + 34px)}}
 </style></head><body>
-<script>try{if(/[?&]from=dashboard/.test(location.search))sessionStorage.setItem('fromDash','1');if(sessionStorage.getItem('fromDash'))document.body.classList.add('in-dash')}catch(e){}</script>
-<header class="bar"><a class="brand" href="${PAGES}">Abundant Stream</a><nav class="views" aria-label="Dashboard sections"><a href="${PAGES}#now"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="currentColor"/></svg>Now</a><a href="${PAGES}#week" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 10h16M9 3v4M15 3v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Week</a><a href="${PAGES}#history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7.5V12l3 2" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>History</a><a href="${PAGES}#tools"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Tools</a></nav><span></span></header>
+<header id="shell" data-section="week" data-back="#week" data-back-label="Back to Week" hidden></header>
 <main>
-<a class="back" href="${PAGES}#week"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Back to Week</a>
 <div class="brand">Abundant Stream</div>
 <h1>Service info</h1>
 <p class="lede">Tell us about one service day. It's set up automatically within the hour: the stream, the app links and Restream.</p>
@@ -1282,7 +1274,9 @@ F.addEventListener('submit',function(e){
 refresh();
 })();
 </script>` : '<div class="msg no">The form isn\'t turned on yet.</div>'}
-</main></body></html>`;
+</main>
+<script>if(document.documentElement.classList.contains('in-dash')){var h=document.getElementById('shell');h.hidden=false;var sc=document.createElement('script');sc.src='${PAGES}shell.js';document.body.appendChild(sc)}</script>
+</body></html>`;
 }
 async function prepSubmit(req, env) {
   const f = await req.formData().catch(() => null);
