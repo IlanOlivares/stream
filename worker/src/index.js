@@ -1108,7 +1108,26 @@ button.go:focus-visible,button.sec:focus-visible{outline:2px solid var(--rose);o
 .summary{font-size:15px;color:var(--ink-2);margin:0}.summary b{color:var(--ink);font-weight:650}
 .msg{border-radius:20px;padding:16px 18px;margin-bottom:18px;font-weight:550}.msg.ok{background:var(--ok-bg);color:var(--ok)}.msg.no{background:var(--warn-bg);color:var(--warn)}
 @media (max-width:520px){.opts.two{grid-template-columns:minmax(0,1fr)}.card{padding:20px;border-radius:24px}.unlock{grid-template-columns:minmax(0,1fr)}}
-</style></head><body><main>
+/* Opened from the dashboard (?from=dashboard): the dashboard's header and section tabs, and a way back. The team's direct link stays plain. */
+.bar,.back{display:none}
+.in-dash .bar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;max-width:1180px;margin:0 auto;padding:18px 18px 0}
+.in-dash .bar .brand{margin:0}.in-dash main>.brand{display:none}
+.in-dash .back{display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:15px;color:var(--ink-2);text-decoration:none;margin-bottom:22px}
+.bar a{color:inherit;text-decoration:none}
+.views{display:flex;gap:4px;background:var(--sunk);border-radius:999px;padding:4px}
+.views a{height:36px;padding:0 20px;border-radius:999px;font-weight:600;font-size:15px;color:var(--ink-2);display:inline-flex;align-items:center;gap:7px}
+.views a svg{display:none;width:22px;height:22px}
+.views a[aria-current]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(60,20,10,.08)}
+.bar a:focus-visible,.back:focus-visible{outline:2px solid var(--rose);outline-offset:2px;border-radius:999px}
+@media (max-width:820px){.in-dash{padding-bottom:96px}.in-dash .bar{grid-template-columns:1fr}
+.in-dash .views{position:fixed;z-index:10;left:14px;right:14px;bottom:max(14px,env(safe-area-inset-bottom));height:66px;border-radius:24px;background:color-mix(in srgb,var(--card) 92%,transparent);box-shadow:var(--shadow);padding:6px;justify-content:space-around;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.views a{flex:1;height:54px;flex-direction:column;justify-content:center;gap:3px;padding:0;font-size:11.5px;border-radius:18px}.views a svg{display:block}
+.views a[aria-current]{background:none;box-shadow:none;color:var(--rose)}}
+</style></head><body>
+<script>try{if(/[?&]from=dashboard/.test(location.search))sessionStorage.setItem('fromDash','1');if(sessionStorage.getItem('fromDash'))document.body.classList.add('in-dash')}catch(e){}</script>
+<header class="bar"><a class="brand" href="${PAGES}">Abundant Stream</a><nav class="views" aria-label="Dashboard sections"><a href="${PAGES}#now"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="currentColor"/></svg>Now</a><a href="${PAGES}#week" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 10h16M9 3v4M15 3v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Week</a><a href="${PAGES}#history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7.5V12l3 2" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>History</a><a href="${PAGES}#tools"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Tools</a></nav><span></span></header>
+<main>
+<a class="back" href="${PAGES}#week"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Back to Week</a>
 <div class="brand">Abundant Stream</div>
 <h1>Service info</h1>
 <p class="lede">Tell us about one service day. It's set up automatically within the hour: the stream, the app links and Restream.</p>

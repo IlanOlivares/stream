@@ -822,7 +822,7 @@
       { label: 'Church app', href: cl['Church app'], note: 'abundant.org/app' }
     ]);
     linkGroup(box, 'Team tools', '', [
-      { label: 'Service info form', href: WORKER + '/prep/form', note: 'Send the week\'s series and outline' },
+      { label: 'Service info form', href: WORKER + '/prep/form?from=dashboard', note: 'Send the week\'s series and outline' },
       { label: 'Viewer report', href: 'report.html', note: 'Monthly, for leadership' },
       { label: 'Restream', href: cl['Restream'], note: 'app.restream.io' }
     ]);
@@ -1153,7 +1153,7 @@
   document.addEventListener('visibilitychange', refreshAll);
   window.addEventListener('online', refreshAll);
   $('feed-more').addEventListener('click', function () { feedAll = !feedAll; renderFeed(); });
-  $('form-link').href = WORKER + '/prep/form';
+  $('form-link').href = WORKER + '/prep/form?from=dashboard';
   var rzT; window.addEventListener('resize', function () { clearTimeout(rzT); rzT = setTimeout(function () { renderChart(); drawWires(); }, 150); });
   if (document.fonts) document.fonts.ready.then(drawWires);
 
