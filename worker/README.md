@@ -28,13 +28,15 @@ Runs every minute. It watches, alerts and turns Restream destinations off. It ne
   but Restream is still on the backup (press Return to ATEM in Companion), and when it's back on the ATEM.
 - **Health Check arrival:** 5 minutes after each Health Check time, alerts if Companion's message didn't arrive
   (its triggers may not match `schedule.json`).
+- **Good to go:** when the hourly setup records the last step for a service day, the worker runs the full check and
+  sends "✅ … is set up and good to go" (or ⚠️ with what's still missing), once per submission.
 - **Day-before check:** 8:00 pm the night before each service day (noon on a replay-only Saturday): Subsplash
   marked done in prep.json, both permanent links (followed through their share links), Restream title and
-  destinations, the Spanish YouTube event (Auto-start/Auto-stop). Rechecked at noon on the day if anything was missing.
+  destinations, the Spanish YouTube event (Auto-start/Auto-stop). Silent when all is well (the setup run already confirmed); ⚠️ if something is missing, rechecked at noon on the day.
 - **Spanish YouTube event:** noon the day before each service with Spanish, creates the broadcast on Abundant
   Español if missing (title from prep.json, Auto-start and Auto-stop on, same reusable stream key as last time).
 - **Archives:** 15 minutes after the day's last service, unlists that day's earlier live recordings on the English
-  channel; the last one is unlisted once the edited upload appears.
+  channel; the last one is unlisted once the edited upload appears. Silent unless it fails (⚠️).
 - **Weekly info form:** `/prep/form` lets the church send series, part, outline link (and optionally a description)
   for a service day, protected by the `PREP_CODE` passcode. Saved in KV and laid over prep.json at `/prep`
   (the status page, digest, day-before check and Spanish event title all read it); a 📝 alert goes to the phone.

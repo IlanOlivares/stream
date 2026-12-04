@@ -10,6 +10,8 @@ lives in the "Abundant Livestream Runbook" doc.
   - Companion's status reports from ntfy (`abundant-status-m4p8w2`): once a minute during a service, every
     15 minutes otherwise.
   - Alerts from ntfy (`abundant-stream-k7x2q9`), the same messages sent to the phone.
+  - Companion's routine "ready" and "service ended" messages go to a quiet log topic (`abundant-log-k7x2q9`) that no phone
+    subscribes to; the worker reads it to confirm each Health Check ran. Warnings still go to the alerts topic.
   - Restream destinations, YouTube live status and recent-service history from the cloud worker.
   - `prep.json`, the week's services, updated after each weekly setup run. The church's form submissions
     (worker `/prep/form`) are laid on top of it at the worker's `/prep`, which the page reads first.
