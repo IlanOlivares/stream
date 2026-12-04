@@ -1044,7 +1044,7 @@ function formPage(env, msg, ok, notes) {
   const noteOpts = notesList.map(n => { const p = parseNoteTitle(n.title);
     return `<option value="${esc(n.url)}" data-series="${esc(p.series || '')}" data-part="${p.part || ''}" data-title="${esc(p.title || '')}">${esc(n.title)} (published ${esc(new Date(n.publish).toLocaleDateString('en-US', { timeZone: TZ, month: 'short', day: 'numeric' }))})</option>`; }).join('');
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Service info</title><meta name="robots" content="noindex">
+<title>Service Info</title><meta name="robots" content="noindex">
 <meta name="theme-color" content="#fbeeea">
 <script>
 /* Opened from the dashboard: ?from=dashboard&theme=light|dark|auto. Keep both for this tab so the page matches the dashboard. */
@@ -1121,14 +1121,14 @@ button.go:focus-visible,button.sec:focus-visible{outline:2px solid var(--rose);o
 <header id="shell" data-section="week" data-back="#week" data-back-label="Back to Week" hidden></header>
 <main>
 <div class="brand">Abundant Stream</div>
-<h1>Service info</h1>
+<h1>Service Info</h1>
 <p class="lede">Tell us about one service day. It's set up automatically within the hour: the stream, the app links and Restream.</p>
 ${msg ? `<div class="msg ${ok ? 'ok' : 'no'}" role="status">${esc(msg)}</div>` : ''}
 ${env.PREP_CODE ? `<form method="post" action="/prep/submit" id="f" class="stack locked" novalidate>
 <input type="hidden" name="draft_id" id="draft_id"><input type="hidden" name="file_id" id="file_id"><input type="hidden" name="outline_pick" id="outline_pick"><input type="hidden" name="code" id="code_h">
 
 <section class="card q q0" id="q0">
-<h2>Team passcode</h2>
+<h2>Team Passcode</h2>
 <div class="unlock"><label class="f">Passcode<input type="password" id="code" autocomplete="current-password" required></label><button type="button" class="sec" id="unlock">Continue</button></div>
 <div class="status" id="st0" role="status" aria-live="polite"></div>
 </section>
@@ -1177,7 +1177,7 @@ ${env.PREP_CODE ? `<form method="post" action="/prep/submit" id="f" class="stack
 <label class="f">Your name<input type="text" name="by" maxlength="40" autocomplete="name"></label>
 <p class="summary" id="sum"></p>
 <div class="status" id="st2" role="alert"></div>
-<button type="submit" class="go">Send service info</button>
+<button type="submit" class="go">Send Service Info</button>
 </section>
 </form>
 <script>

@@ -55,7 +55,7 @@
     '<nav class="shell-views" aria-label="Dashboard sections">' + ['now', 'week', 'history', 'tools'].map(function (k) {
       return '<a data-hash="#' + k + '" href="#"' + (k === sec ? ' aria-current="page"' : '') + '><svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[k] + '</svg>' + k.charAt(0).toUpperCase() + k.slice(1) + '</a>';
     }).join('') + '</nav>' +
-    '<div class="shell-r"><div class="shell-tally" role="status" hidden><i></i><span>Off air</span></div>' +
+    '<div class="shell-r"><div class="shell-tally" role="status" hidden><i></i><span>Off Air</span></div>' +
     '<button class="shell-theme" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.5a6.5 6.5 0 0 1 0 13z" fill="currentColor"/></svg></button></div>';
   var back = el.getAttribute('data-back');
   if (back) {
@@ -88,7 +88,7 @@
       t.split('\n').forEach(function (l) { try { var j = JSON.parse(l); if (j.event === 'message') last = j; } catch (e) {} });
       var on = false;
       if (last && Date.now() / 1000 - last.time < 300) { try { on = JSON.parse(last.message).live === '1'; } catch (e) {} }
-      tally.className = 'shell-tally' + (on ? ' live' : ''); tally.lastChild.textContent = on ? 'On air' : 'Off air'; tally.hidden = false;
+      tally.className = 'shell-tally' + (on ? ' live' : ''); tally.lastChild.textContent = on ? 'On Air' : 'Off Air'; tally.hidden = false;
     }).catch(function () {});
   }
   readTally(); setInterval(readTally, 60000); document.addEventListener('visibilitychange', readTally);
