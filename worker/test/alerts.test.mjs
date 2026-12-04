@@ -1,0 +1,94 @@
+import fs from 'fs';
+const sched = JSON.parse(fs.readFileSync(new URL('../../schedule.json', import.meta.url), 'utf8'));
+const MOD = await import('./.build/index.mjs'); const W = MOD.default;
+function kv() { const m = new Map(); return { m, get: async k => m.has(k) ? m.get(k) : null, put: async (k, v) => { m.set(k, v); }, delete: async k => { m.delete(k); } }; }
+let sent, world;
+const T = s => Date.parse(s);
+globalThis.fetch = async (url, opts = {}) => {
+  url = String(url);
+  const res = (body, status = 200) => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status });
+  if (url.includes('github.io') && url.includes('schedule.json')) return res(sched);
+  if (url.includes('prep.json')) return res({ services: [] });
+  if (url.startsWith('https://ntfy.sh/')) {
+    if (opts.method === 'POST') { sent.push(String(opts.body)); return res('{}'); }
+    const topic = url.split('/')[3];
+    if (world.ntfyFail && world.ntfyFail(topic)) throw new Error('ntfy hang');
+    const list = (world.topics[topic.startsWith('abundant-status') ? 'status' : topic.startsWith('abundant-log') ? 'log' : 'alerts'] || []);
+    const l = typeof list === 'function' ? list() : list;
+    return res(l.map(m => JSON.stringify({ event: 'message', id: 'x' + m.time, time: m.time, message: m.message, tags: m.tags || [] })).join('\n'));
+  }
+  if (url.includes('api.restream.io/v2/user/events/upcoming')) { if (world.rsFail) return res({}, 500); return res(world.upcoming || []); }
+  if (url.includes('api.restream.io/v2/user/events/in-progress')) { if (world.rsFail) return res({}, 500); return res([]); }
+  if (url.includes('api.restream.io/v2/user/channel/all')) return res(world.channels || []);
+  if (url.includes('api.restream.io/v2/platform/all')) return res([{ id: 5, name: 'Youtube' }, { id: 37, name: 'Facebook' }, { id: 1, name: 'Custom RTMP' }]);
+  return res({}, 404);
+};
+async function run(env, iso) {
+  const ps = []; await W.scheduled({ scheduledTime: T(iso) }, env, { waitUntil: p => ps.push(p) }); await Promise.all(ps);
+}
+const RD = Date.now;
+function at(iso) { Date.now = () => T(iso); }
+function mkEnv() { MOD.__test.resetDone(); const STATE = kv(); STATE.m.set('restream_tokens', JSON.stringify({ access: 'a', refresh: 'r', expires: 4102444800 })); return { STATE, RESTREAM_CLIENT_ID: 'x', RESTREAM_CLIENT_SECRET: 'y' }; }
+const st = (iso, up) => ({ time: T(iso) / 1000, message: JSON.stringify({ live: '0', t: String(T(iso) / 1000), comp_up: String(up), atem_stream: false, obs_stream: 'Off-Air' }) });
+const fresh = up => () => [{ time: Math.floor(Date.now() / 1000) - 240, message: JSON.stringify({ live: '0', t: String(Math.floor(Date.now() / 1000) - 240), comp_up: String(up), atem_stream: false, obs_stream: 'Off-Air' }) }];
+let fails = 0; const ok = (name, cond, extra) => { if (!cond) fails++; console.log((cond ? 'PASS ' : 'FAIL ') + name + (cond ? '' : '  → ' + JSON.stringify(extra))); };
+
+// 1. Restart reminder survives a failed read at 9:00 (Fri Dec 4, evening service), sent once.
+{ const env = mkEnv(); sent = []; let n = 0;
+  world = { topics: { status: fresh(172000), alerts: [] }, ntfyFail: t => t.startsWith('abundant-status') && world.fail };
+  world.fail = true; at('2026-12-04T09:00:10-07:00'); await run(env, '2026-12-04T09:00:00-07:00');
+  ok('restart: nothing sent while the read fails', sent.filter(m => m.startsWith('🔄')).length === 0, sent);
+  world.fail = false; for (const m of ['09:01', '09:02', '09:03', '09:20']) { at(`2026-12-04T${m}:10-07:00`); await run(env, `2026-12-04T${m}:00-07:00`); }
+  ok('restart: sent exactly once after the retry', sent.filter(m => m.startsWith('🔄')).length === 1, sent); }
+// 1b. Restarted recently → no reminder.
+{ const env = mkEnv(); sent = []; world = { topics: { status: fresh(3000), alerts: [] } };
+  for (const m of ['09:00', '09:01', '09:30']) { at(`2026-12-04T${m}:10-07:00`); await run(env, `2026-12-04T${m}:00-07:00`); }
+  ok('restart: silent when the Mac restarted within 24 h', sent.length === 0, sent); }
+// 2. Health check arrived on the log topic → silent; missing → one alert.
+{ const env = mkEnv(); sent = [];
+  world = { topics: { status: fresh(3000), alerts: [], log: [{ time: T('2026-12-04T18:30:05-07:00') / 1000, message: '✅ Fri 7:00 ready: ATEM, OBS, Spanish OBS connected' }] }, channels: [] };
+  for (const m of ['18:35', '18:36', '18:37', '18:38']) { at(`2026-12-04T${m}:10-07:00`); await run(env, `2026-12-04T${m}:00-07:00`); }
+  ok('health: silent when Companion reported', !sent.some(m => m.includes("didn't send its Health Check")), sent);
+  const env2 = mkEnv(); sent = []; world.topics.log = []; world.ntfyFail = t => t.startsWith('abundant-log') && world.fail; world.fail = true;
+  at('2026-12-04T18:35:10-07:00'); await run(env2, '2026-12-04T18:35:00-07:00');
+  ok('health: no false alarm when the log topic can\'t be read', !sent.some(m => m.includes("didn't send its Health Check")), sent);
+  world.fail = false; for (const m of ['18:36', '18:37', '18:38']) { at(`2026-12-04T${m}:10-07:00`); await run(env2, `2026-12-04T${m}:00-07:00`); }
+  ok('health: one alert when it really is missing', sent.filter(m => m.includes("didn't send its Health Check")).length === 1, sent); }
+// 3. Heartbeat: one empty read doesn't raise "Mac is silent".
+{ const env = mkEnv(); sent = []; let reads = 0;
+  world = { topics: { status: () => (++reads === 1 ? [] : [st('2026-12-03T10:01:00-07:00', 3000)]), alerts: [] } };
+  at('2026-12-03T10:05:10-07:00'); await run(env, '2026-12-03T10:05:00-07:00');
+  ok('heartbeat: no false "silent" from one empty read', !sent.some(m => m.includes('silent')), sent);
+  sent = []; world = { topics: { status: [], alerts: [] } }; at('2026-12-03T10:10:10-07:00'); await run(env, '2026-12-03T10:10:00-07:00');
+  ok('heartbeat: real silence still alerts', sent.filter(m => m.includes('Church Mac is silent')).length === 1, sent); }
+// 4. Replay.
+{ const env = mkEnv(); sent = []; world = { topics: { status: fresh(3000), alerts: [] }, upcoming: [] };
+  world.rsFail = true; at('2026-12-05T10:00:10-07:00'); await run(env, '2026-12-05T10:00:00-07:00');
+  ok('replay: no alert while Restream can\'t be read', sent.length === 0, sent);
+  world.rsFail = false; for (const m of ['10:01', '10:02', '10:30', '11:00']) { at(`2026-12-05T${m}:10-07:00`); await run(env, `2026-12-05T${m}:00-07:00`); }
+  ok('replay: one ⚠️ at 10:00 when missing', sent.filter(m => m.includes("isn't scheduled in Restream yet")).length === 1 && sent.length === 1, sent);
+  sent = []; world.upcoming = [{ id: 'e', scheduledFor: T('2026-12-05T16:50:00-07:00') / 1000, destinations: [] }];
+  for (const m of ['11:30', '12:00', '14:00', '14:01']) { at(`2026-12-05T${m}:10-07:00`); await run(env, `2026-12-05T${m}:00-07:00`); }
+  ok('replay: one ✅ once scheduled, no 2:00 warning', sent.length === 1 && sent[0].startsWith('✅') && sent[0].includes('4:50'), sent);
+  const env2 = mkEnv(); sent = []; world.upcoming = [{ id: 'e', scheduledFor: T('2026-12-05T17:30:00-07:00') / 1000 }];
+  at('2026-12-05T10:00:10-07:00'); await run(env2, '2026-12-05T10:00:00-07:00');
+  ok('replay: wrong start time is flagged', sent.length === 1 && sent[0].includes('5:30'), sent);
+  const env3 = mkEnv(); sent = []; world.upcoming = [{ id: 'e', scheduledFor: T('2026-12-05T16:50:00-07:00') / 1000 }]; 
+  for (const m of ['22:30', '23:00']) { at(`2026-12-04T${m}:10-07:00`); await run(env3, `2026-12-04T${m}:00-07:00`); }
+  ok('replay: ✅ the night before, once', sent.filter(m => m.includes('replay')).length === 1 && sent.some(m => m.includes('tomorrow')), sent); }
+// 5. A quiet weekday minute sends nothing; Friday 8 pm sends no replay nag.
+{ const env = mkEnv(); sent = []; world = { topics: { status: fresh(3000), alerts: [] }, upcoming: [] };
+  for (const m of ['15:00', '15:05', '15:07']) { at(`2026-12-03T${m}:10-07:00`); await run(env, `2026-12-03T${m}:00-07:00`); }
+  ok('quiet minute: nothing sent', sent.length === 0, sent); }
+// 6. Destinations: pre-check 30 min before Holidazzle (Fri 6:30 pm).
+{ const chans = on => [{ id: 1, displayName: 'Abundant Church', streamingPlatformId: 5 }, { id: 2, displayName: 'Abundant Church', streamingPlatformId: 37 }, { id: 3, displayName: 'Subsplash Live', streamingPlatformId: 1 }, { id: 4, displayName: 'KTSM', streamingPlatformId: 1 }];
+  const ev = ids => [{ id: 'rtmp', title: 't', destinations: ids.map(i => ({ id: 'd' + i, channelId: i })) }];
+  const env = mkEnv(); sent = []; world = { topics: { status: fresh(3000), alerts: [], log: [{ time: T('2026-12-04T18:30:05-07:00') / 1000, message: '✅ Fri 7:00 ready' }] }, channels: chans(), upcoming: ev([1, 2, 3]) };
+  world.rsFail = true; at('2026-12-04T18:30:10-07:00'); await run(env, '2026-12-04T18:30:00-07:00');
+  ok('destinations: no false "is off" while Restream can\'t be read', sent.length === 0, sent);
+  world.rsFail = false; for (const m of ['18:31', '18:32', '18:33']) { at(`2026-12-04T${m}:10-07:00`); await run(env, `2026-12-04T${m}:00-07:00`); }
+  ok('destinations: silent when all three are on', sent.length === 0, sent);
+  const env2 = mkEnv(); sent = []; world.upcoming = ev([1, 3]);
+  for (const m of ['18:30', '18:31', '18:32', '18:33', '18:34']) { at(`2026-12-04T${m}:10-07:00`); await run(env2, `2026-12-04T${m}:00-07:00`); }
+  ok('destinations: one ⏰ when Facebook is off', sent.length === 1 && sent[0].includes('Facebook is off'), sent); }
+Date.now = RD; console.log(fails ? fails + ' FAILED' : 'all passed'); process.exit(fails ? 1 : 0);
