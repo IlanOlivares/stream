@@ -25,21 +25,21 @@
     --bg: #fbeeea; --card: #fffaf8; --soft: #f6e0da; --line: #efd6cf; --ink: #2a1714; --ink-2: #7a5d58; --ink-3: #a68b85;
     --rose: #e2483d; --ok: #185c40; --ok-bg: #e0f2e8; --warn-ink: #8f5506; --warn-bg: #fbebcd;
     --c1: #2f6fd6; --c2: #2a1714; --c3: #8b55c9; --c4: #0e8a84; --surface: #fffaf8;
-    --dock: rgba(255,250,248,.92); --shadow: 0 8px 24px rgba(60,20,10,.10);
+    --dock: rgba(255,250,248,.92); --idle: #d6bfb9; --shadow: 0 8px 24px rgba(60,20,10,.10);
     --font: "Bricolage Grotesque", system-ui, -apple-system, "Segoe UI", sans-serif; --mono: var(--font); color-scheme: light;
   }
   :root[data-theme="dark"] {
     --bg: #0e1420; --card: #172031; --soft: #1f2a3e; --line: #243047; --ink: #eef2f8; --ink-2: #a9b4c7; --ink-3: #6f7c93;
     --rose: #ff6b6b; --ok: #a3ecc9; --ok-bg: #11302a; --warn-ink: #f8d08a; --warn-bg: #33290f;
     --c1: #6d9cf0; --c2: #eef2f8; --c3: #b48be6; --c4: #3cbfb6; --surface: #172031;
-    --dock: rgba(23,32,49,.92); --shadow: 0 8px 24px rgba(0,0,0,.35); color-scheme: dark;
+    --dock: rgba(23,32,49,.92); --idle: #3b4760; --shadow: 0 8px 24px rgba(0,0,0,.35); color-scheme: dark;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
       --bg: #0e1420; --card: #172031; --soft: #1f2a3e; --line: #243047; --ink: #eef2f8; --ink-2: #a9b4c7; --ink-3: #6f7c93;
       --rose: #ff6b6b; --ok: #a3ecc9; --ok-bg: #11302a; --warn-ink: #f8d08a; --warn-bg: #33290f;
       --c1: #6d9cf0; --c2: #eef2f8; --c3: #b48be6; --c4: #3cbfb6; --surface: #172031;
-      --dock: rgba(23,32,49,.92); --shadow: 0 8px 24px rgba(0,0,0,.35); color-scheme: dark;
+      --dock: rgba(23,32,49,.92); --idle: #3b4760; --shadow: 0 8px 24px rgba(0,0,0,.35); color-scheme: dark;
     }
   }
   *, *::before, *::after { box-sizing: border-box; }
@@ -48,18 +48,10 @@
   body { background: var(--bg); color: var(--ink); font: 400 16px/1.45 var(--font); font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased;
     padding: max(18px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) 48px max(18px, env(safe-area-inset-left)); }
   a { color: inherit; text-decoration: none; }
+  @media (display-mode: standalone) { body { padding-top: calc(env(safe-area-inset-top) + 34px); } }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .wrap { max-width: 1180px; margin: 0 auto; }
-  header.bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; margin-bottom: 30px; }
-  .brand { font-weight: 700; font-size: 18px; letter-spacing: -.01em; }
-  .bar-r { justify-self: end; }
-  .views { display: flex; gap: 4px; background: var(--soft); border-radius: 999px; padding: 4px; }
-  .views a { height: 36px; padding: 0 20px; border-radius: 999px; font-weight: 600; font-size: 15px; color: var(--ink-2); display: inline-flex; align-items: center; gap: 7px; }
-  .views a svg { display: none; width: 22px; height: 22px; }
-  .views a[aria-current] { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(60,20,10,.08); }
   main { max-width: 920px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
-  .back { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 15px; color: var(--ink-2); align-self: flex-start; }
-  .back:hover { color: var(--ink); }
   .k { font-size: 15px; font-weight: 500; color: var(--ink-3); }
   .hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
   h1 { font-size: clamp(36px, 5.4vw, 54px); line-height: 1; font-weight: 700; letter-spacing: -.045em; margin: 4px 0 0; }
@@ -98,34 +90,17 @@
   .fine { color: var(--ink-3); font-size: 13.5px; margin: 0; max-width: 75ch; }
   .empty { color: var(--ink-2); padding: 12px 0; }
   @media (max-width: 820px) {
-    body { padding-bottom: 110px; }
-    header.bar { grid-template-columns: 1fr auto; margin-bottom: 22px; }
-    .views { position: fixed; z-index: 10; left: max(14px, env(safe-area-inset-left)); right: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom));
-      height: 66px; border-radius: 24px; background: var(--dock); box-shadow: var(--shadow); padding: 6px; justify-content: space-around; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
-    .views a { flex: 1; height: 54px; flex-direction: column; justify-content: center; gap: 3px; padding: 0; font-size: 11.5px; border-radius: 18px; }
-    .views a svg { display: block; }
-    .views a[aria-current] { background: none; box-shadow: none; color: var(--rose); }
     .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .stat:nth-child(3) { border-left: 0; } .stat:nth-child(n+3) { border-top: 1px solid var(--line); }
     .tile { padding: 20px; }
   }
   @media (prefers-reduced-motion: reduce) { details.svc > summary svg { transition: none; } }
-  @media print { header.bar, .back, .months { display: none; } body { padding: 0; } .stats, .tile, details.svc { box-shadow: none; border: 1px solid var(--line); } }
+  @media print { .months { display: none; } body { padding: 0; } .stats, .tile, details.svc { box-shadow: none; border: 1px solid var(--line); } }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <header class="bar">
-    <a class="brand" href="./">Abundant Stream</a>
-    <nav class="views" aria-label="Dashboard sections">
-      <a href="./#now"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="currentColor"/></svg>Now</a>
-      <a href="./#week"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 10h16M9 3v4M15 3v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Week</a>
-      <a href="./#history" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7.5V12l3 2" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>History</a>
-      <a href="./#tools"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Tools</a>
-    </nav>
-    <div class="bar-r"></div>
-  </header>
+  <header id="shell" data-section="history" data-back="#history" data-back-label="Back to History"></header>
 <main>
-  <a class="back" href="./#history"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Back to History</a>
   <section class="hero" aria-label="Report">
     <div><span class="k">Viewer report</span><h1 id="title">Loading</h1></div>
     <div class="months"><button type="button" id="prev" aria-label="Previous month">←</button><button type="button" id="next" aria-label="Next month">→</button></div>
@@ -249,5 +224,6 @@
   }).catch(function () { $('title').textContent = 'Unavailable'; $('tbl-note').textContent = 'The service records couldn\'t be loaded. Try again in a minute.'; });
 })();
 </script>
+<script src="shell.js"></script>
 </body>
 </html>
