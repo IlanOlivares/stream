@@ -6,6 +6,8 @@
 const NTFY = 'https://ntfy.sh/';
 const STATUS_TOPIC = 'abundant-status-m4p8w2';
 const ALERT_TOPIC = 'abundant-stream-k7x2q9';
+// Quiet log: Companion's routine "ready" and "service ended" messages go here (nobody's phone subscribes).
+const LOG_TOPIC = 'abundant-log-k7x2q9';
 const SILENT_MIN = 20;
 const TZ = 'America/Denver';
 
@@ -720,7 +722,7 @@ async function checkHealthArrived(env, ts) {
   const svc = SERVICES.find(x => now.min === x.start - 25);
   if (!svc) return 'nothing due';
   const t = ts / 1000;
-  const msgs = await poll(ALERT_TOPIC, '10m');
+  const msgs = (await poll(ALERT_TOPIC, '10m')).concat(await poll(LOG_TOPIC, '10m').catch(() => []));
   if (msgs.some(m => m.time >= t - 8 * 60 && (m.message || '').includes(svc.label))) return 'arrived';
   await notify(`⚠️ ${svc.label}: Companion didn't send its Health Check at ${S.clock(svc.start - 30)}. Its triggers may not match the shared schedule, the service's collection may be off, or Companion isn't running. Go Live is due at ${S.clock(svc.start - 10)}.`, 'companion,warning');
   return 'missing';
