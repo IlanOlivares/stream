@@ -965,7 +965,7 @@ async function prepStatus(req, env) {
   const subs = JSON.parse(await env.STATE.get('prep_sub') || '{}'), sub = subs[b.date];
   if (!sub || !sub.sid || b.sid !== sub.sid) return { ok: false, error: 'unknown entry' };
   if (!['subsplash', 'links', 'restream', 'outline', 'update'].includes(b.step)) return { ok: false, error: 'unknown step' };
-  if (b.step === 'update') { delete sub.updates; await env.STATE.put('prep_sub', JSON.stringify(subs)); return { ok: true }; }
+  if (b.step === 'update') { delete sub.updates; await env.STATE.put('prep_sub', JSON.stringify(subs)); await announceReady(env, subs, b.date, true); return { ok: true }; }
   if (b.step === 'outline') {
     if (!/^https:\/\/notes\.subsplash\.com\/fill-in\/view\?page=[\w-]{4,20}$/.test(String(b.outline || ''))) return { ok: false, error: 'outline must be a notes.subsplash.com view link' };
     sub.outline = b.outline;
@@ -974,7 +974,22 @@ async function prepStatus(req, env) {
     sub.setup = sub.setup || {}; sub.setup[b.step] = new Date().toISOString();
   }
   await env.STATE.put('prep_sub', JSON.stringify(subs));
+  await announceReady(env, subs, b.date, false);
   return { ok: true, setup: sub.setup, outline: sub.outline || null };
+}
+// When the hourly setup records the last step for a service day, check it end to end and tell Ilan once:
+// "✅ … is set up and good to go", or what the check still found missing.
+async function announceReady(env, subs, date, updated) {
+  const sub = subs[date], st = sub.setup || {};
+  if (sub.okSent === sub.sid && !updated) return;
+  if (['subsplash', 'links', 'restream'].some(k => !st[k]) || (sub.build && !sub.outline) || (sub.updates || []).length) return;
+  sub.okSent = sub.sid; await env.STATE.put('prep_sub', JSON.stringify(subs));
+  const r = await setupCheck(env, date).catch(() => null);
+  if (!r) return;
+  const today = denverDate(Date.now());
+  const when = date === today ? 'today' : date === S.addDays(today, 1) ? 'tomorrow' : new Date(date + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'short', day: 'numeric' });
+  if (r.ok) await notify(`✅ ${r.label} ${when} is ${updated ? 'updated and still' : 'set up and'} good to go: ${sub.title}. ${r.items.map(i => i.text).join('; ')}.`, 'setup,ok');
+  else await notify(`⚠️ ${r.label} ${when}: setup ran, but the check still finds:\n` + r.items.filter(i => !i.ok).map(i => '• ' + i.text).join('\n'), 'setup,warning');
 }
 
 // ---------- Weekly info form (/prep/form): the church sends series, part and outline link ----------
@@ -1326,17 +1341,18 @@ async function checkArchives(env, ts) {
     const todays = (j.items || []).filter(b => b.snippet.actualStartTime && denverDate(Date.parse(b.snippet.actualStartTime)) === date)
       .sort((a, b) => Date.parse(a.snippet.actualStartTime) - Date.parse(b.snippet.actualStartTime));
     const keep = todays[todays.length - 1];
-    const done = [];
+    const done = [], failed = [];
     for (const b of todays) {
       if (b === keep) continue;
-      if (await setUnlisted(env, b.id).catch(() => false)) done.push(clock(Date.parse(b.snippet.actualStartTime) / 1000));
+      const when = clock(Date.parse(b.snippet.actualStartTime) / 1000);
+      try { if (await setUnlisted(env, b.id)) done.push(when); } catch (e) { failed.push(when); }
     }
     if (keep) {
       const pend = JSON.parse(await env.STATE.get('yt_pending_unlist') || '[]');
       pend.push({ id: keep.id, label: last.label, after: Math.floor(ts / 1000) });
       await env.STATE.put('yt_pending_unlist', JSON.stringify(pend.slice(-6)));
     }
-    if (done.length) await notify(`✅ Unlisted today's earlier live recordings on YouTube (started ${done.join(', ')}). The ${last.label} recording stays public until the edited upload.`, 'youtube,archive');
+    if (failed.length) await notify(`⚠️ Couldn't unlist today's earlier live recordings on YouTube (started ${failed.join(', ')}). Set them to Unlisted in YouTube Studio.`, 'youtube,warning');
     out.push('unlisted ' + done.length);
   }
   // Every 30 minutes: has an edited upload appeared? Then unlist the waiting live recordings.
@@ -1347,8 +1363,8 @@ async function checkArchives(env, ts) {
       const newest = pl.items && pl.items[0] && Date.parse(pl.items[0].contentDetails.videoPublishedAt) / 1000;
       const ready = pend.filter(p => newest && newest > p.after);
       for (const p of ready) {
-        const ok = await setUnlisted(env, p.id).catch(() => false);
-        if (ok) await notify(`✅ The edited upload is on YouTube, so I unlisted the ${p.label} live recording.`, 'youtube,archive');
+        try { await setUnlisted(env, p.id); }
+        catch (e) { await notify(`⚠️ The edited upload is on YouTube, but I couldn't unlist the ${p.label} live recording. Set it to Unlisted in YouTube Studio.`, 'youtube,warning'); }
       }
       if (ready.length) await env.STATE.put('yt_pending_unlist', JSON.stringify(pend.filter(p => !ready.includes(p))));
       out.push('pending ' + pend.length + ', unlisted ' + ready.length);
@@ -1425,7 +1441,8 @@ async function checkSetup(env, ts) {
   if (!r) return 'no service';
   await env.STATE.put('setup_' + date, JSON.stringify(r), { expirationTtl: 3 * 86400 });
   const dayName = date === today ? 'today' : 'tomorrow';
-  if (r.ok) await notify(`✅ Ready for ${r.label} ${dayName}: ${r.items.map(i => i.text).join('; ')}.`, 'setup,ok');
+  // All good at 8 pm is silent (the setup run already said so); a noon re-check that clears an earlier ⚠️ says so.
+  if (r.ok) { if (retry) await notify(`✅ ${r.label} today is good to go now: ${r.items.map(i => i.text).join('; ')}.`, 'setup,ok'); }
   else await notify(`⚠️ ${r.label} ${dayName}: setup isn't finished.\n` + r.items.filter(i => !i.ok).map(i => '• ' + i.text).join('\n') + (date === today ? '' : '\nI\'ll check again at noon tomorrow.'), 'setup,warning');
   return r.ok ? 'ok' : 'missing';
 }
