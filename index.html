@@ -881,13 +881,26 @@
     if (alerts.some(function (x) { return x.id === msg.id; })) return;
     alerts.push({ id: msg.id, time: msg.time, message: msg.message || '' }); renderFeed(); renderRun();
   }
-  function load(topic, handler) {
-    fetch(NTFY + topic + '/json?poll=1&since=12h').then(function (r) { return r.text(); }).then(function (t) {
+  // The live feed (EventSource) can drop quietly when a phone sleeps or the network changes, so the page also
+  // re-reads both topics every minute while it's visible, and everything at once when it comes back into view.
+  // lastPollOk = the last time a read of the status topic succeeded: only then can the page say the Mac is silent.
+  var lastPollOk = 0, refreshing = false;
+  function pollTopic(topic, handler, since) {
+    return fetch(NTFY + topic + '/json?poll=1&since=' + since, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw 0; return r.text(); }).then(function (t) {
       t.split('\n').forEach(function (l) { if (!l) return; try { var j = JSON.parse(l); if (j.event === 'message') handler(j); } catch (e) {} });
-    }).catch(function () { if (topic === STATUS_TOPIC) feedDown = true; }).finally(function () {
+      if (topic === STATUS_TOPIC) { feedDown = false; lastPollOk = Date.now() / 1000; }
+    }).catch(function () { if (topic === STATUS_TOPIC) feedDown = true; });
+  }
+  function load(topic, handler) {
+    pollTopic(topic, handler, '12h').finally(function () {
       var es = new EventSource(NTFY + topic + '/sse');
       es.onmessage = function (ev) { try { var j = JSON.parse(ev.data); if (j.event === 'message') handler(j); } catch (e) {} };
     });
+  }
+  function catchUp() {
+    if (document.hidden) return;
+    pollTopic(STATUS_TOPIC, handleStatus, '30m').finally(function () { refreshing = false; tick(); });
+    pollTopic(ALERT_TOPIC, handleAlert, '3h');
   }
   function loadSchedule() {
     fetch('schedule.json', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
@@ -917,7 +930,9 @@
     if (!lastStatus) {
       v.className = 'verdict'; text('v-head', feedDown ? 'Can\'t reach the status feed' : 'Waiting for the first report'); $('v-list').replaceChildren(); text('v-when', ''); document.title = 'Abundant Stream Status'; return;
     }
-    if (old) problems.push('No report from the church Mac for ' + ago(lastStatusTime).replace(' ago', '') + '. Companion or the Mac may be off');
+    var verified = now - lastPollOk < 150;
+    if ((old || stale) && !verified) { if (!refreshing) problems.push('This page can\'t reach the status feed, so what it shows may be out of date (last report ' + ago(lastStatusTime) + '). Check this device\'s connection'); }
+    else if (old) problems.push('No report from the church Mac for ' + ago(lastStatusTime).replace(' ago', '') + '. Companion or the Mac may be off');
     else {
       if (stale) problems.push('No update from Companion for ' + ago(lastStatusTime).replace(' ago', '') + ' during a live service');
       Object.keys(NODE_NAMES).forEach(function (id) {
@@ -1128,6 +1143,11 @@
   setInterval(function () { renderChart(); renderHub(); renderLinks(); renderWatch(); }, 60000);
   setInterval(loadPrep, 10 * 60000);
   loadSetup(); setInterval(loadSetup, 10 * 60000);
+  setTimeout(loadReplay, 4000); setInterval(loadReplay, 10 * 60000);
+  setInterval(catchUp, 60000);
+  function refreshAll() { if (document.hidden) return; refreshing = true; catchUp(); loadRestream(); loadYouTube(); loadSetup(); loadPrep(); loadHistory(); loadReplay(); loadSchedule(); }
+  document.addEventListener('visibilitychange', refreshAll);
+  window.addEventListener('online', refreshAll);
   $('feed-more').addEventListener('click', function () { feedAll = !feedAll; renderFeed(); });
   $('form-link').href = WORKER + '/prep/form';
   var rzT; window.addEventListener('resize', function () { clearTimeout(rzT); rzT = setTimeout(function () { renderChart(); drawWires(); }, 150); });
@@ -1175,6 +1195,7 @@
           var row = prep.services.find(function (p) { return p.key === s.key && p.date === date; }) ||
             { date: date, title: 'Waiting for info', status: s.replay ? 'Needs upload' : 'Needs info' };
           row = Object.assign({}, row, { service: s.label, start: s.start, replay: s.replay, daysAway: d, svc: s });
+          if (s.replay) { var ri = replayInfo[date]; row.status = ri ? (ri.ok ? 'Replay set' : 'Replay missing') : 'Replay'; row.replayText = ri && ri.ok ? ri.text.replace(/^.*\((.*)\).*$/, 'Scheduled in Restream for $1').replace(/ ([AP])M/, function (m, a) { return ' ' + a.toLowerCase() + 'm'; }) : ''; }
           var prev = rows[rows.length - 1];
           if (prev && prev.date === date && !s.replay && !prev.replay && prev.title === row.title && prev.status === row.status) {
             prev.times = (prev.times || [clock(prev.start)]).concat(clock(s.start));
@@ -1182,6 +1203,16 @@
         });
     }
     return rows;
+  }
+  // Replays: the worker checks Restream for a stream scheduled that day. Until it answers, the row stays neutral.
+  var replayInfo = {};
+  function loadReplay() {
+    weekRows().filter(function (r) { return r.replay && r.daysAway <= 3; }).forEach(function (r) {
+      fetch(WORKER + '/setup/check?date=' + r.date).then(function (x) { return x.json(); }).then(function (j) {
+        var it = j && j.now && (j.now.items || []).filter(function (i) { return /replay/i.test(i.text); })[0];
+        if (it) { replayInfo[r.date] = it; renderWeek(); renderNow(); }
+      }).catch(function () {});
+    });
   }
   function rowName(r) {
     if (r.times) return r.times.map(function (t) { return t.replace(/ (am|pm)$/, ''); }).join(', ');
@@ -1195,14 +1226,15 @@
   }
   // Readiness as small bars: info in, Subsplash, app links, Restream (a replay: its upload).
   function rowBars(r) {
-    if (r.replay) return [r.status === 'Needs upload' ? 'w' : ''];
+    if (r.replay) return [r.status === 'Replay missing' ? 'w' : r.status === 'Replay set' ? '' : 'n'];
     var info = r.title && r.title !== 'Waiting for info';
     if (r.status === 'Ready' || r.status === 'Done') return ['', '', '', ''];
     return [info ? '' : 'n', r.subsplash === 'Done' ? '' : 'n', r.links === 'Done' ? '' : 'n', r.restream === 'Done' ? '' : 'n'];
   }
   function rowStatus(r) {
     var map = { 'Ready': ['Set up and good to go', 'ok'], 'Done': ['Done', 'g'], 'Setting up': ['Setup in progress, runs on its own', 'g'], 'Info in': ['Info in, setup within the hour', 'g'],
-      'Needs info': ['Message not sent yet', 'w'], 'Needs upload': ['Waiting for the recording upload', 'w'], 'Not set': ['Not set up yet', 'w'] };
+      'Needs info': ['Message not sent yet', 'w'], 'Needs upload': ['Replay of Wednesday\u2019s service', 'g'], 'Replay': ['Replay of Wednesday\u2019s service', 'g'], 'Replay missing': ['Not scheduled in Restream yet', 'w'],
+      'Replay set': [r.replayText && /^Scheduled/.test(r.replayText) ? r.replayText : 'Scheduled in Restream', 'ok'], 'Not set': ['Not set up yet', 'w'] };
     return map[r.status] || [r.status, 'g'];
   }
   function bars(list) { return list.map(function (c) { return '<i' + (c ? ' class="' + c + '"' : '') + '></i>'; }).join(''); }
@@ -1275,9 +1307,9 @@
     }
     // Needs you
     var needs = problemsNow.map(function (p) { return ['', p]; });
-    if (!lw && items.length && diffOk()) items.filter(function (i) { return !i.ok; }).forEach(function (i) { needs.push(['', i.text]); });
-    rows.filter(function (r) { return r.daysAway <= 3 && r.replay && r.status === 'Needs upload'; }).forEach(function (r) {
-      needs.push(['info', rowDay(r) + '’s replay needs the recording uploaded to Restream.']);
+    if (!lw && items.length && diffOk()) items.filter(function (i) { return !i.ok && !/replay/i.test(i.text); }).forEach(function (i) { needs.push(['', i.text]); });
+    rows.filter(function (r) { return r.daysAway <= 3 && r.replay && r.status === 'Replay missing'; }).forEach(function (r) {
+      needs.push([r.daysAway <= 1 ? '' : 'info', rowDay(r) + '’s replay isn’t scheduled in Restream yet.']);
     });
     var curSvc = win || (lw ? a.s : null);
     rows.filter(function (r) { return r.daysAway <= 2 && !r.replay && r.status === 'Needs info' && !(curSvc && r.daysAway === 0 && r.svc === curSvc); }).slice(0, 1).forEach(function (r) {
