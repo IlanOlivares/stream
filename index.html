@@ -129,7 +129,9 @@
   .map { position: relative; }
   .map > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
   .map > svg path { fill: none; stroke-linecap: round; }
-  .map path.on { stroke: var(--mint); } .map path.off { stroke: var(--line-2); } .map path.warn { stroke: var(--sun); } .map path.dots { stroke: var(--line-2); }
+  .map path.on { stroke: var(--mint); } .map path.off { stroke: var(--line-2); } .map path.warn { stroke: var(--sun); } .map path.dots { stroke: var(--line-2); } .map path.stby { stroke: var(--mint); opacity: .4; stroke-dasharray: 2 9; }
+  .st.row:not(.sm) { transform: translate(-23px, -23px); }
+  .mapsep { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); }
   .st { position: absolute; white-space: nowrap; }
   .st .b { width: 46px; height: 46px; border-radius: 50%; background: var(--soft); border: 3px solid var(--idle); display: grid; place-items: center; flex: none; }
   .st .b svg { width: 19px; height: 19px; color: var(--ink-3); }
@@ -1306,6 +1308,7 @@
     app: '<svg viewBox="0 0 16 16"><rect x="2.5" y="3" width="11" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M6.5 6l3.5 2-3.5 2z" fill="currentColor"/></svg>',
     tv: '<svg viewBox="0 0 16 16"><rect x="2.5" y="4" width="11" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M6 14h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
     post: '<svg viewBox="0 0 16 16"><rect x="3" y="2.5" width="10" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5.5 6h5M5.5 9h5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>',
+    obs: '<svg viewBox="0 0 16 16"><rect x="1.5" y="3" width="13" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5.5 14.5h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="8" cy="7.5" r="1.8" fill="currentColor"/></svg>',
     rec: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="4" fill="currentColor"/></svg>',
     es: '<svg viewBox="0 0 16 16"><text x="2.6" y="11.4" font-size="8.5" font-weight="800" font-family="system-ui,sans-serif" fill="currentColor">ES</text></svg>'
   };
@@ -1329,42 +1332,71 @@
   function renderMap() {
     var box = $('map'); if (!IC || !box || !box.offsetParent) return;
     var W = box.clientWidth || 340, narrow = W < 620;
-    var on = live && !stale;
-    var camC = cls('t-atem') === 'on' || cls('t-obs') === 'on' ? 'on' : (cls('t-atem') === 'bad' && cls('t-obs') === 'bad' ? 'bad' : '');
-    var fd = feedNow(), camSub = !lastStatus ? 'Waiting' : fd === 'backup' && on ? 'On the OBS backup' : cls('t-atem') === 'on' ? 'ATEM' + ($('t-atem').querySelector('.sub').textContent ? ', ' + subOf('t-atem').split(',')[0] : '') : camC === 'bad' ? 'Check the ATEM' : 'Standby';
-    if (fd === 'backup' && on) camC = 'bad';
-    var hubC = cls('t-hub'), hubSub = !rs ? 'Waiting' : hubC === 'bad' ? stateOf('t-hub') : hubC === 'on' ? (fd === 'backup' ? 'On backup' : 'Receiving') : (rs.ok ? rs.channels.filter(function (c) { return c.enabled; }).length + ' of ' + rs.channels.length + ' on' : 'Standby');
+    var on = live && !stale, fd = feedNow();
+    // Sources: the ATEM is the primary feed, OBS the backup. The one viewers are watching gets the solid line.
+    var aC = cls('t-atem'), oC = cls('t-obs'), aOn = aC === 'on', oOn = oC === 'on';
+    var useA = on && (fd === 'primary' || (!fd && aOn)), useO = on && (fd === 'backup' || (!fd && !aOn && oOn));
+    if (useO && aC !== 'bad' && on) aC = aOn ? 'on' : 'bad';
+    var aTime = aOn ? subOf('t-atem').split(',')[0] : '';
+    var aSub = !lastStatus ? 'Waiting' : aC === 'bad' ? (aOn ? 'Live, buffer high' : stateOf('t-atem') === 'Off' ? 'Not sending' : stateOf('t-atem')) : aOn ? (useA ? 'Viewers on it' : 'Live') + (narrow || !aTime ? '' : ', ' + aTime) : 'Primary, standby';
+    var oMb = lastStatus && lastStatus.kbps ? Math.round(lastStatus.kbps / 100) / 10 + ' Mbps' : '';
+    var oSub = !lastStatus ? 'Waiting' : oC === 'bad' ? (stateOf('t-obs') === 'Off' ? 'Not sending' : stateOf('t-obs')) : oOn ? (useO ? 'Viewers on it' : 'Ready') + (narrow || !oMb ? '' : ', ' + oMb) : 'Backup, standby';
+    if (useO) oC = 'on';
+    var hubC = cls('t-hub'), hubSub = !rs ? 'Waiting' : hubC === 'bad' ? stateOf('t-hub') : hubC === 'on' ? (fd === 'backup' ? 'Receiving the backup' : 'Receiving') : (rs.ok ? rs.channels.filter(function (c) { return c.enabled; }).length + ' of ' + rs.channels.length + ' on' : 'Standby');
     var dests = Array.prototype.map.call(document.querySelectorAll('#rs-tiles .node'), destInfo);
     var recC = cls('t-hd') === 'bad' || cls('t-rec') === 'bad' ? 'bad' : (cls('t-hd') === 'rec' || cls('t-rec') === 'rec' ? 'rec' : '');
     var recSub = recC === 'rec' ? (lastStatus && lastStatus.hd_remaining ? 'HyperDeck, ' + hm(lastStatus.hd_remaining) + ' left' : 'Recording') : recC === 'bad' ? (cls('t-hd') === 'bad' ? 'HyperDeck: ' + stateOf('t-hd').toLowerCase() : 'OBS not recording') : (lastStatus && lastStatus.hd_remaining ? 'Ready, ' + hm(lastStatus.hd_remaining) + ' free' : 'Ready');
     var spC = cls('t-sp'), spm = /([\d,]+) watching/.exec(subOf('t-sp'));
     var spSub = spC === 'on' ? 'Live' + (spm ? ', ' + spm[1] + ' watching' : '') : spC === 'bad' ? stateOf('t-sp') : 'Off';
-    var flowIn = on && camC !== '' && camC !== 'bad' || (on && fd === 'backup'), hubOn = hubC === 'on';
-    var html = '', paths = '', N = Math.max(1, dests.length);
-    var gap = narrow ? 40 : 48, top = narrow ? 18 : 22, y0 = top + (N - 1) * gap / 2, y2 = top + (N - 1) * gap + (narrow ? 62 : 70);
-    var H = y2 + (narrow ? 26 + gap : 30), camX = narrow ? 34 : 60, hubX = narrow ? 118 : Math.round(W * .3), destX = narrow ? Math.min(W - 128, 212) : Math.round(W * .58);
-    var sw = narrow ? 5 : 6, dx = (destX - hubX) / 2.4;
-    paths += '<path class="' + (flowIn ? 'on' : 'off') + '" stroke-width="' + sw + '" d="M' + camX + ' ' + y0 + ' H' + hubX + '"/>';
-    dests.forEach(function (d, i) {
-      var y = top + i * gap, c = hubOn && d.cls === 'on' ? 'on' : d.cls === 'bad' && on ? 'warn' : 'off';
-      paths += '<path class="' + c + '" stroke-width="' + sw + '" d="M' + hubX + ' ' + y0 + ' C' + (hubX + dx) + ' ' + y0 + ' ' + (hubX + dx) + ' ' + y + ' ' + (hubX + 2 * dx) + ' ' + y + ' H' + destX + '"/>';
-      html += station(destX, y, 'row', d.cls, d.icon, d.name, d.sub, true);
-    });
-    html += station(camX, y0, 'col', camC, 'cam', 'Cameras', narrow ? camSub.split(',')[0] : camSub);
-    html += station(hubX, y0, 'col', hubC === 'on' ? 'on pulse' : hubC, 'rs', 'Restream', hubSub);
-    html += station(narrow ? 24 : 60, y2, 'row', recC, 'rec', 'Recording', recSub, true);
-    html += station(narrow ? 24 : hubX, narrow ? y2 + gap : y2, 'row', spC, 'es', 'Spanish', spSub, true);
-    if (!narrow) {
+    var hubOn = hubC === 'on';
+    function srcLine(used, c) { return used ? 'on' : c === 'bad' && on ? 'warn' : c === 'on' ? 'stby' : 'off'; }
+    var html = '', paths = '', N = Math.max(1, dests.length), H;
+    function P(c, w, d) { paths += '<path class="' + c + '" stroke-width="' + w + '" d="' + d + '"/>'; }
+    if (narrow) {
+      // Phone: one vertical line. ATEM and OBS merge into Restream, then every destination sits on the line.
+      var x = 26, x2 = 78, yA = 24, yO = 84, yH = 152, g = 56, sw = 5, yD = function (i) { return yH + g * (i + 1); };
+      P(srcLine(useA, aC), sw, 'M' + x + ' ' + yA + ' V' + yH);
+      P(srcLine(useO, oC), sw, 'M' + x2 + ' ' + yO + ' V' + (yO + 18) + ' C' + x2 + ' ' + (yH - 14) + ' ' + x + ' ' + (yH - 30) + ' ' + x + ' ' + yH);
+      dests.forEach(function (d, i) {
+        var below = dests.slice(i).some(function (e) { return e.cls === 'on'; }), badBelow = dests.slice(i).some(function (e) { return e.cls === 'bad'; });
+        P(hubOn && below ? 'on' : badBelow && on ? 'warn' : 'off', sw, 'M' + x + ' ' + (yD(i) - g) + ' V' + yD(i));
+      });
+      html += station(x, yA, 'row', aC, 'cam', 'ATEM', aSub);
+      html += station(x2, yO, 'row', oC, 'obs', 'OBS backup', oSub);
+      html += station(x, yH, 'row', hubOn ? 'on pulse' : hubC, 'rs', 'Restream', hubSub);
+      dests.forEach(function (d, i) { html += station(x, yD(i), 'row', d.cls, d.icon, d.name, d.sub, true); });
+      var yR = yD(N - 1) + 74;
+      html += '<div class="mapsep" style="top:' + (yR - 40) + 'px"></div>';
+      html += station(x, yR, 'row', recC, 'rec', 'Recording', recSub, true);
+      html += station(x, yR + 50, 'row', spC, 'es', 'Spanish', spSub, true);
+      H = yR + 50 + 26;
+    } else {
+      var gap = 48, top = 22, y0 = top + (N - 1) * gap / 2, ySep = 62, yA2 = y0 - ySep, yO2 = y0 + ySep;
+      var y2 = Math.max(top + (N - 1) * gap, yO2 + 60) + 64;
+      var srcX = 84, hubX = Math.round(W * .3), destX = Math.round(W * .58), sw2 = 6, dx = (destX - hubX) / 2.4, sx = (hubX - srcX) / 2.2;
+      P(srcLine(useA, aC), sw2, 'M' + srcX + ' ' + yA2 + ' H' + (srcX + sx * .4) + ' C' + (srcX + sx * 1.3) + ' ' + yA2 + ' ' + (srcX + sx * 1.3) + ' ' + y0 + ' ' + (hubX - sx * .3) + ' ' + y0 + ' H' + hubX);
+      P(srcLine(useO, oC), sw2, 'M' + srcX + ' ' + yO2 + ' H' + (srcX + sx * .4) + ' C' + (srcX + sx * 1.3) + ' ' + yO2 + ' ' + (srcX + sx * 1.3) + ' ' + y0 + ' ' + (hubX - sx * .3) + ' ' + y0 + ' H' + hubX);
+      dests.forEach(function (d, i) {
+        var y = top + i * gap, c = hubOn && d.cls === 'on' ? 'on' : d.cls === 'bad' && on ? 'warn' : 'off';
+        P(c, sw2, 'M' + hubX + ' ' + y0 + ' C' + (hubX + dx) + ' ' + y0 + ' ' + (hubX + dx) + ' ' + y + ' ' + (hubX + 2 * dx) + ' ' + y + ' H' + destX);
+        html += station(destX, y, 'row', d.cls, d.icon, d.name, d.sub, true);
+      });
+      html += station(srcX, yA2, 'col', aC, 'cam', 'ATEM', aSub);
+      html += station(srcX, yO2, 'col', oC, 'obs', 'OBS backup', oSub);
+      html += station(hubX, y0, 'col', hubOn ? 'on pulse' : hubC, 'rs', 'Restream', hubSub);
+      html += station(srcX, y2, 'row', recC, 'rec', 'Recording', recSub, true);
+      html += station(hubX, y2, 'row', spC, 'es', 'Spanish', spSub, true);
       var notes = [];
       var f = rs && rs.feed, log = f && f.log ? f.log.filter(function (e) { return e.date === denverDateStr(0); }) : [];
       if (on && log.length) notes.push(['Viewers saw ' + (log.some(function (e) { return e.to === 'backup'; }) ? 'the OBS backup for a while' : 'the ATEM'), log.some(function (e) { return e.to === 'backup'; }) ? 'Details are in Tools.' : 'the whole service so far.']);
       else if (!lw()) notes.push(['Everything is idle', 'until 30 minutes before the service.']);
       notes.push([lastStatusTime ? 'Updated ' + ago(lastStatusTime) : 'Waiting for the church Mac', lastStatusTime ? 'from the church Mac.' : 'Its first report will appear here.']);
       html += '<div class="mapnote" style="left:' + (destX + 230) + 'px;top:' + top + 'px;width:' + Math.max(160, W - destX - 240) + 'px">' + notes.map(function (x) { return '<p><b>' + esc(x[0]) + '</b>' + esc(x[1]) + '</p>'; }).join('') + '</div>';
+      H = y2 + 30;
     }
     box.style.height = H + 'px';
     setHTML('map', '<svg viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true">' + paths + '</svg>' + html);
-    box.setAttribute('aria-label', 'Signal: cameras ' + (camC || 'idle') + ', Restream ' + hubSub + ', ' + dests.map(function (d) { return d.name + ' ' + d.sub; }).join(', ') + ', recording ' + recSub + ', Spanish ' + spSub);
+    box.setAttribute('aria-label', 'Signal: ATEM ' + aSub + ', OBS backup ' + oSub + ', Restream ' + hubSub + ', ' + dests.map(function (d) { return d.name + ' ' + d.sub; }).join(', ') + ', recording ' + recSub + ', Spanish ' + spSub);
   }
   function lw() { return liveWindow(); }
   function hm(t) { var p = String(t).split(':').map(Number); return p.length === 3 && !p.some(isNaN) ? (p[0] ? p[0] + 'h ' : '') + p[1] + 'm' : t; }
