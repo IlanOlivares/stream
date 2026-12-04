@@ -34,19 +34,19 @@
     color-scheme: light;
   }
   :root[data-theme="dark"] {
-    --bg: #1c1311; --card: #271b18; --soft: #34241f; --line: #3a2a25; --line-2: #4e3a34;
-    --ink: #fbeee9; --ink-2: #c9aea7; --ink-3: #8e746e;
-    --rose: #ff6b5e; --rose-soft: #4a201b; --mint: #4fd093; --mint-soft: #16301f; --mint-ink: #a5ecc6;
-    --sun: #f5b648; --sun-soft: #3a2a12; --sun-ink: #f8d08a; --idle: #5e4a45;
-    --dock: rgba(39,27,24,.92); --shadow: 0 8px 24px rgba(0,0,0,.35); color-scheme: dark;
+    --bg: #0e1420; --card: #172031; --soft: #1f2a3e; --line: #243047; --line-2: #33415c;
+    --ink: #eef2f8; --ink-2: #a9b4c7; --ink-3: #6f7c93;
+    --rose: #ff6b6b; --rose-soft: #3d1d24; --mint: #4cd39a; --mint-soft: #11302a; --mint-ink: #a3ecc9;
+    --sun: #f7b955; --sun-soft: #33290f; --sun-ink: #f8d08a; --idle: #3b4760;
+    --dock: rgba(23,32,49,.92); --shadow: 0 8px 24px rgba(0,0,0,.35); color-scheme: dark;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
-      --bg: #1c1311; --card: #271b18; --soft: #34241f; --line: #3a2a25; --line-2: #4e3a34;
-      --ink: #fbeee9; --ink-2: #c9aea7; --ink-3: #8e746e;
-      --rose: #ff6b5e; --rose-soft: #4a201b; --mint: #4fd093; --mint-soft: #16301f; --mint-ink: #a5ecc6;
-      --sun: #f5b648; --sun-soft: #3a2a12; --sun-ink: #f8d08a; --idle: #5e4a45;
-      --dock: rgba(39,27,24,.92); --shadow: 0 8px 24px rgba(0,0,0,.35); color-scheme: dark;
+      --bg: #0e1420; --card: #172031; --soft: #1f2a3e; --line: #243047; --line-2: #33415c;
+      --ink: #eef2f8; --ink-2: #a9b4c7; --ink-3: #6f7c93;
+      --rose: #ff6b6b; --rose-soft: #3d1d24; --mint: #4cd39a; --mint-soft: #11302a; --mint-ink: #a3ecc9;
+      --sun: #f7b955; --sun-soft: #33290f; --sun-ink: #f8d08a; --idle: #3b4760;
+      --dock: rgba(23,32,49,.92); --shadow: 0 8px 24px rgba(0,0,0,.35); color-scheme: dark;
     }
   }
   * { box-sizing: border-box; } *::before, *::after { box-sizing: border-box; }
@@ -1032,7 +1032,7 @@
     text('theme-txt', mode);
     $('theme-btn').setAttribute('aria-label', 'Color theme: ' + (mode === 'auto' ? 'follows this device' : mode) + '. Switch to ' + (next === 'auto' ? 'follow this device' : next));
     var dark = mode === 'dark' || (mode === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
-    $('theme-color').setAttribute('content', dark ? '#1c1311' : '#fbeeea');
+    $('theme-color').setAttribute('content', dark ? '#0e1420' : '#fbeeea');
   }
   $('theme-btn').addEventListener('click', function () {
     var t = null; try { t = localStorage.getItem('theme'); } catch (e) {}
