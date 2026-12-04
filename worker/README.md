@@ -13,6 +13,15 @@ Runs every minute. It watches, alerts and turns Restream destinations off. It ne
   week's Spanish stream) isn't live. Only asks YouTube during service windows.
 - **Restart reminder:** 9:00 am on the day of an evening service, 9:00 pm the night before a morning one, if the
   church Mac hasn't restarted in 24 hours.
+- **Timed checks retry:** every check that runs at a set minute (restart reminder, Health Check arrived,
+  destinations on, YouTube live, day-before setup, Spanish event, unlisting, digest) runs in a short window and is
+  marked done only when it finishes (`dueOnce`). A failed read of ntfy, Restream or YouTube is retried the next
+  minute instead of being skipped, and an unreadable service is never reported as off or missing.
+- **Heartbeat double-read:** "Church Mac is silent" and "reporting again" are sent only when two reads in a row agree.
+- **Replay days (Saturday):** ✅ once when the pre-recorded stream appears in Restream at the right time (looked for
+  every 30 minutes, the day before and the day of); ⚠️ at 10:00 am and 2:00 pm on the day if it's missing or at the
+  wrong time. The upload itself can't be seen through Restream's API, only the scheduled stream.
+- **Tests:** `sh worker/test/run.sh` (fake clock, fake ntfy and Restream).
 - **Service history and summary:** 10 minutes after each service (later if it was extended and still live), a
   history entry (status page, last 200 kept) and a short summary to the phone.
 - **Silent audio:** during a service, one alert when Companion reports 60 s of silence on the English program

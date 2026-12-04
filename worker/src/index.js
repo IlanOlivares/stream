@@ -48,7 +48,20 @@ async function notify(message, tags, extra) {
   await ntfyFetch(NTFY + ALERT_TOPIC, { method: 'POST', body: message, headers: { Tags: tags, ...(extra || {}) } });
 }
 
-async function checkHeartbeat(dryRun) {
+// Timed checks run in a short window after their minute and are marked done only once they finish. A failed read
+// (ntfy, Restream or YouTube hiccup) or a skipped minute is then retried on the next run instead of being lost.
+const DONE = new Set();
+async function dueOnce(env, id, nowMin, min, windowMin, fn) {
+  if (nowMin < min || nowMin > min + windowMin) return 'nothing due';
+  const key = 'done_' + id;
+  if (DONE.has(key) || (env && env.STATE && await env.STATE.get(key))) return 'already done';
+  const out = await fn(nowMin === min + windowMin); // fn(lastTry); a throw leaves it unmarked for the next minute
+  DONE.add(key); if (DONE.size > 200) DONE.clear();
+  if (env && env.STATE) await env.STATE.put(key, '1', { expirationTtl: 12 * 3600 });
+  return out;
+}
+
+async function heartbeatState() {
   const now = Math.floor(Date.now() / 1000);
   const [status, alerts] = await Promise.all([poll(STATUS_TOPIC, '1h'), poll(ALERT_TOPIC)]);
   const last = status.reduce((t, m) => Math.max(t, m.time), 0);
@@ -56,14 +69,19 @@ async function checkHeartbeat(dryRun) {
   const silent = !last || silentFor > SILENT_MIN * 60;
   const mine = alerts.filter(m => (m.tags || []).includes('heartbeat')).sort((a, b) => b.time - a.time)[0];
   const downSent = !!mine && (mine.tags || []).includes('down');
-
-  let action = 'none';
-  if (silent && !downSent) {
-    action = 'down';
+  return { now, last, silentFor, silent, mine, downSent, action: silent && !downSent ? 'down' : !silent && downSent ? 'up' : 'none' };
+}
+async function checkHeartbeat(dryRun) {
+  // Before sending anything, read both topics a second time: one empty or partial answer from ntfy must not
+  // produce a false "Mac is silent" (or a false "reporting again").
+  let h = await heartbeatState();
+  if (h.action !== 'none') { const again = await heartbeatState(); if (again.action !== h.action) h = { ...again, action: 'none' }; else h = again; }
+  const { now, last, silentFor, silent, mine, downSent } = h;
+  let action = h.action;
+  if (action === 'down') {
     const since = last ? `since ${clock(last)} (${Math.round(silentFor / 60)} min)` : 'in the last hour';
     if (!dryRun) await notify(`⚠️ Church Mac is silent: no status from Companion ${since}. The Mac may be asleep, off or offline, or Companion is closed.`, 'heartbeat,down');
-  } else if (!silent && downSent) {
-    action = 'up';
+  } else if (action === 'up') {
     const gap = Math.round((last - mine.time) / 60) + SILENT_MIN;
     if (!dryRun) await notify(`🟢 Church Mac is reporting again (quiet for about ${gap} min).`, 'heartbeat,up');
   }
@@ -217,8 +235,9 @@ async function platformNames(env) {
 async function readEvent(env) {
   for (const p of ['/v2/user/events/in-progress', '/v2/user/events/upcoming']) {
     const r = await rsGet(env, p);
-    let list = Array.isArray(r.body) ? r.body : [];
-    if (r.status !== 200) continue;
+    // An unreadable list is an error, not "no stream": callers retry instead of trusting the old on/off flags.
+    if (r.status !== 200 || !Array.isArray(r.body)) throw new Error('Restream events HTTP ' + r.status);
+    let list = r.body;
     if (!p.includes('in-progress')) list = list.filter(e => !e.scheduledFor && !e.isRecordOnly);
     if (!list.length) continue;
     const ev = list.find(e => e.isInstant) || list[0];
@@ -232,7 +251,7 @@ async function readChannels(env, withEvent) {
   const r = await rsGet(env, '/v2/user/channel/all');
   if (r.status !== 200 || !Array.isArray(r.body)) throw new Error('Restream channel list HTTP ' + r.status);
   const names = await platformNames(env);
-  const ev = await readEvent(env).catch(() => null);
+  const ev = await readEvent(env);
   const channels = r.body.map(c => ({ name: c.displayName, platform: names[c.streamingPlatformId] || ('Platform ' + c.streamingPlatformId),
     enabled: ev ? ev.ids.has(String(c.id)) : !!c.enabled }));
   return withEvent ? { channels, event: ev ? { title: ev.title, live: ev.live, count: ev.count } : null } : channels;
@@ -475,15 +494,18 @@ async function youtubeAuthRoute(req, env, path) {
 // Two minutes after each Live Check: alert if YouTube still isn't showing the stream.
 async function checkYouTube(env, ts) {
   const now = denverClock(ts);
-  const c = YT_CHECKS.find(x => x.day === now.day && x.min === now.min && applies(x, ts));
+  const c = YT_CHECKS.find(x => x.day === now.day && now.min >= x.min && now.min <= x.min + 3 && applies(x, ts));
   if (!c || !env.YOUTUBE_API_KEY) return 'nothing due';
+  return dueOnce(env, 'yt_' + denverDate(ts) + '_' + c.min, now.min, c.min, 3, lastTry => youTubeLiveCheck(env, ts, c, lastTry));
+}
+async function youTubeLiveCheck(env, ts, c, lastTry) {
   const svc = SERVICES.find(x => x.label === c.label);
   if (svc && svc.spanish) {
     const es = await spanishStatus(env, ts).catch(() => null);
     if (es && es.inWindow && !es.live && !es.noLink) await notify(`⚠️ ${c.label}: the Spanish YouTube stream isn't live yet. Check the Spanish Mac's OBS and the Spanish YouTube event (Auto-start on).`, 'youtube,warning');
   }
   let st;
-  try { st = await youtubeStatus(env, ts, true); } catch (e) { await notify(`⚠️ ${c.label}: couldn't check YouTube (${String(e.message || e).slice(0, 80)}). Streaming is not affected.`, 'youtube,warning'); return 'error'; }
+  try { st = await youtubeStatus(env, ts, true); } catch (e) { if (!lastTry) throw e; await notify(`⚠️ ${c.label}: couldn't check YouTube (${String(e.message || e).slice(0, 80)}). Streaming is not affected.`, 'youtube,warning'); return 'error'; }
   if (st.live) return 'live';
   await notify(`⚠️ ${c.label}: YouTube isn't showing the stream yet. The encoders may be fine; check Restream's YouTube destination and the channel's live page.`, 'youtube,warning');
   return 'alerted';
@@ -529,8 +551,13 @@ async function removeDestinations(env, check) {
 }
 async function checkDestinations(env, ts) {
   const now = denverClock(ts);
-  const check = DEST_CHECKS.find(c => c.day === now.day && now.min >= c.min && now.min <= (c.until || c.min) && applies(c, ts));
+  const check = DEST_CHECKS.find(c => c.day === now.day && now.min >= c.min && now.min <= (c.until || c.min + 3) && applies(c, ts));
   if (!check || !(await env.STATE.get('restream_tokens'))) return 'nothing due';
+  // "Should be on" checks run once, retried for 3 minutes if Restream can't be read. Turn-off checks keep their own window.
+  if (!check.remove) return dueOnce(env, 'dest_' + denverDate(ts) + '_' + check.min, now.min, check.min, 3, () => destCheckRun(env, ts, now, check));
+  return destCheckRun(env, ts, now, check);
+}
+async function destCheckRun(env, ts, now, check) {
   let problems = destProblems(check, await readChannels(env));
   let extra = '';
   if (!problems.length) return 'ok';
@@ -651,14 +678,16 @@ async function macUptime(ts) {
   }
   return null; // no report in the last hour: the dead man's switch already covers that
 }
-async function checkRestartReminder(ts) {
+async function checkRestartReminder(env, ts) {
   const now = denverClock(ts);
-  const r = RESTART_REMINDERS.find(x => x.day === now.day && x.min === now.min && applies(x, ts));
+  const r = RESTART_REMINDERS.find(x => x.day === now.day && now.min >= x.min && now.min <= x.min + 30 && applies(x, ts));
   if (!r) return 'nothing due';
-  const up = await macUptime(ts);
-  if (up === null || up < 24 * 3600) return 'ok';
-  await notify(r.msg.replace('{up}', upText(up)), 'arrows_counterclockwise,restart');
-  return 'reminded';
+  return dueOnce(env, 'restart_' + denverDate(ts) + '_' + r.min, now.min, r.min, 30, async () => {
+    const up = await macUptime(ts);
+    if (up === null || up < 24 * 3600) return 'ok';
+    await notify(r.msg.replace('{up}', upText(up)), 'arrows_counterclockwise,restart');
+    return 'reminded';
+  });
 }
 
 // ---------- Which feed is Restream using: the ATEM (primary) or the OBS backup? ----------
@@ -719,11 +748,15 @@ async function feedInfo(env) {
 // Five minutes after each Health Check time, look for Companion's "✅ Sun 9:00 ready" (or ⚠️) message naming the service.
 async function checkHealthArrived(env, ts) {
   const now = denverClock(ts);
-  const svc = SERVICES.find(x => now.min === x.start - 25);
+  const svc = SERVICES.find(x => now.min >= x.start - 25 && now.min <= x.start - 22);
   if (!svc) return 'nothing due';
-  const t = ts / 1000;
-  const msgs = (await poll(ALERT_TOPIC, '10m')).concat(await poll(LOG_TOPIC, '10m').catch(() => []));
-  if (msgs.some(m => m.time >= t - 8 * 60 && (m.message || '').includes(svc.label))) return 'arrived';
+  return dueOnce(env, 'health_' + denverDate(ts) + '_' + svc.key, now.min, svc.start - 25, 3, () => healthArrivedRun(env, ts, now, svc));
+}
+async function healthArrivedRun(env, ts, now, svc) {
+  // Companion's message can land on either topic; both reads must succeed before saying it's missing.
+  const from = ts / 1000 - (now.min - (svc.start - 33)) * 60;
+  const msgs = (await poll(ALERT_TOPIC, '20m')).concat(await poll(LOG_TOPIC, '20m'));
+  if (msgs.some(m => m.time >= from && (m.message || '').includes(svc.label))) return 'arrived';
   await notify(`⚠️ ${svc.label}: Companion didn't send its Health Check at ${S.clock(svc.start - 30)}. Its triggers may not match the shared schedule, the service's collection may be off, or Companion isn't running. Go Live is due at ${S.clock(svc.start - 10)}.`, 'companion,warning');
   return 'missing';
 }
@@ -1318,7 +1351,10 @@ async function spanishEnsure(env, svc, date, create) {
 // Noon the day before each Spanish service: create the broadcast if it isn't there yet.
 async function checkSpanishCreate(env, ts) {
   const now = denverClock(ts);
-  if (now.min !== 12 * 60 || !env.YT_CLIENT_ID) return 'nothing due';
+  if (now.min < 12 * 60 || now.min > 12 * 60 + 20 || !env.YT_CLIENT_ID) return 'nothing due';
+  return dueOnce(env, 'escreate_' + denverDate(ts), now.min, 12 * 60, 20, () => spanishCreateRun(env, ts));
+}
+async function spanishCreateRun(env, ts) {
   const date = S.addDays(denverDate(ts), 1);
   const out = [];
   for (const s of S.servicesOn(SCHED || S.FALLBACK, date).filter(x => x.spanish && !x.replay)) {
@@ -1345,7 +1381,7 @@ async function checkArchives(env, ts) {
   const now = denverClock(ts), date = denverDate(ts);
   const last = SERVICES.find(x => x.last);
   const out = [];
-  if (last && now.min === last.end + 15) {
+  if (last && now.min >= last.end + 15 && now.min <= last.end + 35) out.push(await dueOnce(env, 'unlist_' + date, now.min, last.end + 15, 20, async () => {
     const j = await ytApi(env, 'en', 'GET', 'liveBroadcasts?part=snippet&broadcastStatus=completed&broadcastType=all&maxResults=10');
     const todays = (j.items || []).filter(b => b.snippet.actualStartTime && denverDate(Date.parse(b.snippet.actualStartTime)) === date)
       .sort((a, b) => Date.parse(a.snippet.actualStartTime) - Date.parse(b.snippet.actualStartTime));
@@ -1362,8 +1398,8 @@ async function checkArchives(env, ts) {
       await env.STATE.put('yt_pending_unlist', JSON.stringify(pend.slice(-6)));
     }
     if (failed.length) await notify(`⚠️ Couldn't unlist today's earlier live recordings on YouTube (started ${failed.join(', ')}). Set them to Unlisted in YouTube Studio.`, 'youtube,warning');
-    out.push('unlisted ' + done.length);
-  }
+    return 'unlisted ' + done.length;
+  }));
   // Every 30 minutes: has an edited upload appeared? Then unlist the waiting live recordings.
   if (now.min % 30 === 7) {
     const pend = JSON.parse(await env.STATE.get('yt_pending_unlist') || '[]');
@@ -1379,7 +1415,7 @@ async function checkArchives(env, ts) {
       out.push('pending ' + pend.length + ', unlisted ' + ready.length);
     }
   }
-  return out.join('; ') || 'nothing due';
+  return out.filter(x => x !== 'nothing due' && x !== 'already done').join('; ') || 'nothing due';
 }
 
 // ---------- Day-before check: is tomorrow's setup finished? ----------
@@ -1431,20 +1467,67 @@ async function setupCheck(env, date) {
   }
   const rep = svcs.find(s => s.replay);
   if (rep && await env.STATE.get('restream_tokens')) {
-    const r = await rsGet(env, '/v2/user/events/upcoming').catch(() => ({ body: [] }));
-    const sched = (Array.isArray(r.body) ? r.body : []).filter(e => e.scheduledFor && denverDate(e.scheduledFor * 1000) === date);
-    add(sched.length > 0, sched.length ? `Saturday replay scheduled in Restream (${clock(sched[0].scheduledFor)})` : 'Saturday replay not scheduled in Restream yet');
+    // ok: null = Restream couldn't be read, so the replay's state is unknown (never reported as missing).
+    const st = await replayState(env, date, rep).catch(() => null);
+    items.push(st ? { ok: st.ok, text: st.text } : { ok: null, text: 'Couldn\'t read Restream to check the replay just now' });
   }
-  return { date, label: (first || rep).label, items, ok: items.every(i => i.ok), at: Math.floor(Date.now() / 1000) };
+  return { date, label: (first || rep).label, items, ok: items.every(i => i.ok !== false), at: Math.floor(Date.now() / 1000) };
+}
+// ---------- Replay days (Saturday): is the pre-recorded stream scheduled in Restream, at the right time? ----------
+// Throws if Restream can't be read, so callers can retry instead of reporting a replay as missing.
+async function replayState(env, date, rep) {
+  const r = await rsGet(env, '/v2/user/events/upcoming');
+  if (r.status !== 200 || !Array.isArray(r.body)) throw new Error('Restream said ' + r.status);
+  const name = S.DAY_NAMES[rep.day] + ' replay';
+  const ev = r.body.filter(e => e.scheduledFor && denverDate(e.scheduledFor * 1000) === date).sort((a, b) => a.scheduledFor - b.scheduledFor)[0];
+  if (!ev) return { ok: false, scheduled: false, text: name + ' not scheduled in Restream yet' };
+  // The replay goes out 10 minutes before the service time, like a live Go Live; anything from 15 minutes early to on time is fine.
+  const early = rep.start - denverClock(ev.scheduledFor * 1000).min, timeOk = early >= 0 && early <= 15;
+  return { ok: timeOk, scheduled: true, at: ev.scheduledFor, text: timeOk ? `${name} scheduled in Restream (${clock(ev.scheduledFor)})` : `${name} is scheduled in Restream for ${clock(ev.scheduledFor)}, but the service time is ${S.clock(rep.start)}` };
+}
+// ✅ once, as soon as the replay shows up in Restream (looked for every 30 minutes, today and tomorrow).
+// ⚠️ at 10:00 am and again at 2:00 pm on the day if it's still missing or at the wrong time.
+async function checkReplay(env, ts) {
+  if (!(await env.STATE.get('restream_tokens'))) return 'not connected';
+  const now = denverClock(ts), today = denverDate(ts), out = [];
+  for (const d of [0, 1]) {
+    const date = S.addDays(today, d), rep = S.servicesOn(SCHED || S.FALLBACK, date).find(x => x.replay);
+    if (!rep || (d === 0 && now.min >= rep.start)) continue;
+    const when = d === 0 ? 'today' : 'tomorrow', label = rep.label;
+    const warnMin = d === 0 ? [10 * 60, 14 * 60].find(m => m < rep.start - 30 && now.min >= m && now.min <= m + 20) : undefined;
+    if (warnMin !== undefined) {
+      out.push(await dueOnce(env, 'replaywarn_' + date + '_' + warnMin, now.min, warnMin, 20, async () => {
+        const st = await replayState(env, date, rep);
+        if (st.ok) return 'scheduled';
+        const again = warnMin < 14 * 60 && rep.start - 30 > 14 * 60 ? ' I\'ll check again at 2:00 pm.' : '';
+        await notify(st.scheduled ? `⚠️ ${label} today: ${st.text}. Fix the start time in Restream.` : `⚠️ ${label} today isn't scheduled in Restream yet. Upload Wednesday's recording to Restream, then ask Claude to schedule the replay.${again}`, 'setup,warning');
+        return 'warned';
+      }));
+    }
+    if (now.min % 30 === 0 && !(await env.STATE.get('replay_ok_' + date))) {
+      const st = await replayState(env, date, rep).catch(() => null);
+      if (st && st.ok) {
+        await env.STATE.put('replay_ok_' + date, '1', { expirationTtl: 3 * 86400 });
+        await notify(`✅ ${label} ${when} is scheduled in Restream for ${clock(st.at)}.`, 'setup,ok');
+        out.push('announced');
+      }
+    }
+  }
+  return out.join('; ') || 'nothing due';
 }
 async function checkSetup(env, ts) {
   const now = denverClock(ts), today = denverDate(ts);
   let date, retry = false;
-  // A day with only a replay (Saturday) is checked once, at noon that day: the recording is often uploaded that morning.
+  // A day with only a replay (Saturday) has its own checks (checkReplay).
   const replayOnly = d => { const l = S.servicesOn(SCHED || S.FALLBACK, d); return l.length > 0 && l.every(x => x.replay); };
-  if (now.min === 20 * 60) { date = S.addDays(today, 1); if (replayOnly(date)) return 'replay day: checked at noon'; }
-  else if (now.min === 12 * 60) { date = today; retry = !replayOnly(today); }
+  let at;
+  if (now.min >= 20 * 60 && now.min <= 20 * 60 + 20) { at = 20 * 60; date = S.addDays(today, 1); }
+  else if (now.min >= 12 * 60 && now.min <= 12 * 60 + 20) { at = 12 * 60; date = today; retry = true; }
   else return 'nothing due';
+  if (replayOnly(date)) return 'replay day: see checkReplay';
+  return dueOnce(env, 'setup_' + date + '_' + at, now.min, at, 20, () => setupRun(env, date, today, retry));
+}
+async function setupRun(env, date, today, retry) {
   if (retry) { const prev = JSON.parse(await env.STATE.get('setup_' + date) || 'null'); if (!prev || prev.ok) return 'no retry needed'; }
   const r = await setupCheck(env, date);
   if (!r) return 'no service';
@@ -1452,7 +1535,7 @@ async function checkSetup(env, ts) {
   const dayName = date === today ? 'today' : 'tomorrow';
   // All good at 8 pm is silent (the setup run already said so); a noon re-check that clears an earlier ⚠️ says so.
   if (r.ok) { if (retry) await notify(`✅ ${r.label} today is good to go now: ${r.items.map(i => i.text).join('; ')}.`, 'setup,ok'); }
-  else await notify(`⚠️ ${r.label} ${dayName}: setup isn't finished.\n` + r.items.filter(i => !i.ok).map(i => '• ' + i.text).join('\n') + (date === today ? '' : '\nI\'ll check again at noon tomorrow.'), 'setup,warning');
+  else await notify(`⚠️ ${r.label} ${dayName}: setup isn't finished.\n` + r.items.filter(i => i.ok === false).map(i => '• ' + i.text).join('\n') + (date === today ? '' : '\nI\'ll check again at noon tomorrow.'), 'setup,warning');
   return r.ok ? 'ok' : 'missing';
 }
 
@@ -1573,7 +1656,10 @@ async function checkYtHealth(env, ts) {
 // ---------- Monday digest (9:00 am): last week's services and what this week needs ----------
 async function checkDigest(env, ts) {
   const now = denverClock(ts);
-  if (now.day !== 1 || now.min !== 9 * 60) return 'nothing due';
+  if (now.day !== 1 || now.min < 9 * 60 || now.min > 9 * 60 + 30) return 'nothing due';
+  return dueOnce(env, 'digest_' + denverDate(ts), now.min, 9 * 60, 30, () => digestRun(env, ts));
+}
+async function digestRun(env, ts) {
   const today = denverDate(ts), weekAgo = S.addDays(today, -7), twoAgo = S.addDays(today, -14);
   const hist = JSON.parse(await env.STATE.get('history') || '[]');
   const last = hist.filter(h => h.date >= weekAgo && h.date < today), prev = hist.filter(h => h.date >= twoAgo && h.date < weekAgo);
@@ -1594,7 +1680,7 @@ async function checkDigest(env, ts) {
     const date = S.addDays(today, d);
     for (const s of S.servicesOn(SCHED || S.FALLBACK, date)) {
       const row = prep && (prep.services || []).find(x => x.key === s.key && x.date === date);
-      up.push(`${s.short}${s.replay ? ' replay' : ''}${row && /ready|done/i.test(row.status) ? '' : row && row.status === 'Info in' ? ' (info in, setup to do)' : s.replay ? ' (needs upload)' : ' (needs info)'}`);
+      up.push(`${s.short}${s.replay ? ' replay' : ''}${row && /ready|done/i.test(row.status) ? '' : row && row.status === 'Info in' ? ' (info in, setup to do)' : s.replay ? '' : ' (needs info)'}`);
     }
   }
   lines.push('This week: ' + (up.length ? up.join(', ') : 'no services scheduled') + '.');
@@ -1610,7 +1696,7 @@ export default {
     const min = new Date(event.scheduledTime || Date.now()).getUTCMinutes();
     const jobs = [];
     if (env.STATE && env.RESTREAM_CLIENT_ID) jobs.push(refreshIfNeeded(env).then(() => checkDestinations(env, event.scheduledTime || Date.now())));
-    jobs.push(checkRestartReminder(event.scheduledTime || Date.now()));
+    jobs.push(checkRestartReminder(env, event.scheduledTime || Date.now()));
     if (env.STATE) jobs.push(checkYouTube(env, event.scheduledTime || Date.now()));
     if (env.STATE) jobs.push(checkEmergency(env, event.scheduledTime || Date.now()));
     if (env.STATE) jobs.push(trackService(env, event.scheduledTime || Date.now()));
@@ -1620,13 +1706,14 @@ export default {
     if (env.STATE) jobs.push(checkFeed(env, ts), checkAudio(env, ts), checkExtend(env, ts), checkDeferred(env, ts), checkDigest(env, ts));
     if (env.STATE && env.YT_CLIENT_ID) jobs.push(checkYtHealth(env, ts));
     jobs.push(checkHealthArrived(env, ts));
-    if (env.STATE) jobs.push(checkSetup(env, ts), checkNotes(env, ts));
+    if (env.STATE) jobs.push(checkSetup(env, ts), checkNotes(env, ts), checkReplay(env, ts));
     if (env.STATE && env.YT_CLIENT_ID) jobs.push(checkSpanishCreate(env, ts), checkArchives(env, ts));
     if (min % 5 === 0) jobs.push(checkHeartbeat(false).then(
       // Record the result hourly, or whenever it acted (saves KV writes: the free plan allows 1,000 a day).
       r => env.STATE && (min === 0 || r.action !== 'none') && env.STATE.put('hb_last', JSON.stringify({ at: new Date().toISOString(), ok: true, action: r.action })),
       e => env.STATE && env.STATE.put('hb_last', JSON.stringify({ at: new Date().toISOString(), ok: false, error: String(e && e.message || e) }))));
-    ctx.waitUntil(Promise.allSettled(jobs));
+    // A job that throws is retried by its own window; log it so failures show in the worker's logs.
+    ctx.waitUntil(Promise.allSettled(jobs).then(rs => rs.forEach((r, i) => { if (r.status === 'rejected') console.error('job ' + i + ' failed:', String(r.reason && r.reason.message || r.reason)); })));
   },
   // Visiting the worker's URL shows the current check without sending anything.
   async fetch(req, env, ctx) {
@@ -1724,4 +1811,4 @@ export default {
 };
 
 // For local tests only (not a route): today's plan for a given time.
-export const __test = { plan: (ts, sched) => { SCHED = sched || SCHED; plan(ts); return { SERVICES, YT_WINDOWS, YT_CHECKS, DEST_CHECKS, RESTART_REMINDERS, TODAY }; } };
+export const __test = { resetDone: () => DONE.clear(), plan: (ts, sched) => { SCHED = sched || SCHED; plan(ts); return { SERVICES, YT_WINDOWS, YT_CHECKS, DEST_CHECKS, RESTART_REMINDERS, TODAY }; } };
