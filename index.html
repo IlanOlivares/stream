@@ -1104,9 +1104,17 @@
   }
 
   // Day-before check for the next service day, from the worker (the 8:00 pm result when there is one).
+  var checkCache = {};
+  function fetchCheck(date) {
+    var c = checkCache[date], now = Date.now();
+    if (c && now - c.t < 30000) return c.p;
+    var p = fetch(WORKER + '/setup/check?date=' + date).then(function (r) { return r.json(); });
+    checkCache[date] = { t: now, p: p }; p.catch(function () { delete checkCache[date]; });
+    return p;
+  }
   function loadSetup() {
     var a = activeService(), date = denverDateStr(a.current ? 0 : a.daysAway);
-    fetch(WORKER + '/setup/check?date=' + date).then(function (r) { return r.json(); }).then(function (j) {
+    fetchCheck(date).then(function (j) {
       var r = j.now || j.last, ul = $('setup'); ul.replaceChildren(); setupInfo = r; renderNow();
       if (!r) { ul.innerHTML = '<li class="empty">No service that day.</li>'; text('setup-note', ''); return; }
       r.items.forEach(function (it) {
@@ -1116,7 +1124,7 @@
         li.append(m, t); ul.appendChild(li);
       });
       text('setup-note', (r.label || '') + (j.last ? ', checked ' + fmtTs(j.last.at) : ', checked just now') + (r.ok ? ', all set' : ''));
-    }).catch(function () { text('setup-note', 'Unavailable'); }).finally(function () { ready('setup'); });
+    }).catch(function () { text('setup-note', 'Unavailable'); }).finally(function () { if (!pending.schedule && !pending.prep) ready('setup'); });
   }
 
   // Light / dark switch: auto (follow the device) → light → dark. Remembered on this device only.
@@ -1226,7 +1234,7 @@
   setInterval(tick, 1000);
   setInterval(function () { renderChart(); renderHub(); renderLinks(); renderWatch(); }, 60000);
   setInterval(loadPrep, 10 * 60000);
-  setInterval(loadSetup, 10 * 60000); setInterval(loadReplay, 10 * 60000); // first run: see ready()
+  loadSetup(); loadReplay(); setInterval(loadSetup, 10 * 60000); setInterval(loadReplay, 10 * 60000); // confirmed again in ready()
   setInterval(catchUp, 60000);
   function refreshAll() { if (document.hidden) return; refreshing = true; catchUp(); loadRestream(); loadYouTube(); loadSetup(); loadPrep(); loadHistory(); loadReplay(); loadSchedule(); }
   document.addEventListener('visibilitychange', refreshAll);
@@ -1329,13 +1337,13 @@
   var replayInfo = {};
   function loadReplay() {
     var rows = weekRows().filter(function (r) { return r.replay && r.daysAway <= 3; }), left = rows.length;
-    if (!left) ready('replay');
+    if (!left && !pending.schedule && !pending.prep) ready('replay');
     rows.forEach(function (r) {
-      fetch(WORKER + '/setup/check?date=' + r.date).then(function (x) { return x.json(); }).then(function (j) {
+      fetchCheck(r.date).then(function (j) {
         var it = j && j.now && (j.now.items || []).filter(function (i) { return /replay/i.test(i.text); })[0];
         // ok: null means the worker couldn't read Restream: keep what we knew rather than call it missing.
         if (it && typeof it.ok === 'boolean') { replayInfo[r.date] = it; renderWeek(); renderNow(); }
-      }).catch(function () {}).finally(function () { if (!--left) ready('replay'); });
+      }).catch(function () {}).finally(function () { if (!--left && !pending.schedule && !pending.prep) ready('replay'); });
     });
   }
   function rowName(r) {
