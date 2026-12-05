@@ -39,6 +39,7 @@
     '.shell-views{position:fixed;z-index:10;left:max(14px,env(safe-area-inset-left));right:max(14px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));height:66px;border-radius:24px;background:var(--dock);box-shadow:var(--shadow);padding:6px;justify-content:space-around;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}' +
     '.shell-views a{flex:1;height:54px;flex-direction:column;justify-content:center;gap:3px;padding:0;font-size:11.5px;border-radius:18px}' +
     '.shell-views a svg{display:block}.shell-views a[aria-current]{background:none;box-shadow:none;color:var(--rose)}}' +
+    '@media (prefers-reduced-motion:no-preference){@keyframes shellfade{from{opacity:0}to{opacity:1}}.shell{animation:shellfade .5s ease both}.shell-back{animation:shellfade .5s ease .05s both}}' +
     '@media (prefers-reduced-motion:reduce){.shell-tally.live i{animation:none}}' +
     '@media print{.shell,.shell-back{display:none}}';
   var st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
