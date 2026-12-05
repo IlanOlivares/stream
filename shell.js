@@ -36,7 +36,7 @@
     '.shell-back{display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:15px;color:var(--ink-2);text-decoration:none;margin:0 0 20px}' +
     '.shell-back:hover{color:var(--ink)}' +
     '@media (max-width:820px){body{padding-bottom:110px}.shell{grid-template-columns:1fr auto;margin-bottom:22px}' +
-    '.shell-views{position:fixed;z-index:10;left:max(14px,env(safe-area-inset-left));right:max(14px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));height:66px;border-radius:24px;background:var(--dock);box-shadow:var(--shadow);padding:6px;justify-content:space-around;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}' +
+    '.shell-views{position:fixed;z-index:100;transform:translateZ(0);left:max(14px,env(safe-area-inset-left));right:max(14px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));height:66px;border-radius:24px;background:var(--dock);box-shadow:var(--shadow);padding:6px;justify-content:space-around;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}' +
     '.shell-views a{flex:1;height:54px;flex-direction:column;justify-content:center;align-items:center;gap:4px;padding:0;font-size:11.5px;line-height:1;border-radius:18px}' +
     '.shell-views a svg{display:block}.shell-views a[aria-current]{background:none;box-shadow:none;color:var(--rose)}}' +
     '@media (prefers-reduced-motion:no-preference){@keyframes shellfade{from{opacity:0}to{opacity:1}}html:not(.vt) .shell{animation:shellfade .5s ease both}.shell-back{animation:shellfade .5s ease .05s both}}' +
@@ -67,6 +67,16 @@
     var target = document.querySelector(el.getAttribute('data-back-into') || 'main');
     if (target) { target.insertBefore(b, target.firstChild); target.classList.add('has-back'); }
   }
+
+  // On phones the tabs are a dock fixed to the bottom of the screen: moved out of the header so nothing can be drawn over it.
+  var dock = el.querySelector('.shell-views'), mqd = window.matchMedia ? matchMedia('(max-width: 820px)') : null;
+  function placeDock() {
+    var phone = mqd && mqd.matches;
+    if (phone && dock.parentNode !== document.body) document.body.appendChild(dock);
+    else if (!phone && dock.parentNode !== el) el.insertBefore(dock, el.querySelector('.shell-r'));
+  }
+  if (mqd) { if (mqd.addEventListener) mqd.addEventListener('change', placeDock); else if (mqd.addListener) mqd.addListener(placeDock); }
+  placeDock();
 
   function applyTheme() {
     var m = getMode();

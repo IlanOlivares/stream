@@ -240,7 +240,7 @@
   @media (max-width: 820px) {
     body { padding-bottom: 110px; }
     .nav { grid-template-columns: 1fr auto; margin-bottom: 22px; }
-    .views { position: fixed; z-index: 10; left: max(14px, env(safe-area-inset-left)); right: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom));
+    .views { position: fixed; z-index: 100; transform: translateZ(0); left: max(14px, env(safe-area-inset-left)); right: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom));
       height: 66px; border-radius: 24px; background: var(--dock); box-shadow: var(--shadow); padding: 6px; justify-content: space-around; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
     .views button { flex: 1; height: 54px; flex-direction: column; justify-content: center; align-items: center; gap: 4px; padding: 0; font-size: 11.5px; line-height: 1; border-radius: 18px; position: relative; }
     .views button svg { display: block; }
@@ -1324,6 +1324,17 @@
   var tabPill = document.createElement('span'); tabPill.className = 'pill'; tabPill.setAttribute('aria-hidden', 'true');
   document.querySelector('.views').insertBefore(tabPill, document.querySelector('.views').firstChild);
   document.querySelector('.views').classList.add('has-pill');
+  // On phones the tabs are a dock fixed to the bottom of the screen. It's moved out of the header to sit directly in
+  // the page, so nothing in the header (its page-transition layer) or the content can ever be drawn over it.
+  var dockEl = document.querySelector('.views'), dockHome = document.querySelector('header.nav'), dockMq = window.matchMedia ? matchMedia('(max-width: 820px)') : null;
+  function placeDock() {
+    var phone = dockMq && dockMq.matches;
+    if (phone && dockEl.parentNode !== document.body) document.body.appendChild(dockEl);
+    else if (!phone && dockEl.parentNode !== dockHome) dockHome.insertBefore(dockEl, dockHome.querySelector('.nav-r'));
+    movePill();
+  }
+  if (dockMq) { if (dockMq.addEventListener) dockMq.addEventListener('change', placeDock); else if (dockMq.addListener) dockMq.addListener(placeDock); }
+  placeDock();
   function movePill() {
     if (!tabPill) return;
     var b = document.querySelector('.views [aria-selected="true"]'); if (!b || !b.offsetWidth) return;
