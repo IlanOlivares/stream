@@ -258,8 +258,23 @@
   @media (prefers-reduced-motion: reduce) { .tally.live i { animation: none; } .prog .f { transition: none; } }
   /* Motion: one entrance when the page opens (cards rise in turn, the signal lines draw), a short slide between
      sections and a sliding tab highlight. Everything here is skipped when the device asks for reduced motion. */
+  /* Until the first information is in, the page shows quiet placeholders instead of guesses: the cards keep their
+     shape, their contents stay hidden, and two soft bars stand in for text. Then everything is revealed once. */
+  .loading .view .card { position: relative; min-height: 132px; }
+  .loading .view .card > * { display: none; } /* fixed placeholder sizes: nothing shifts while answers arrive */
+  .loading .view .big, .loading .hello, .loading .tally, .loading .views .badge { visibility: hidden; }
+  .loading #svc { min-height: 236px; } .loading .view .card.full { min-height: 260px; }
+  .loading .view .card::before, .loading .view .card::after { content: ""; position: absolute; left: 26px; height: 14px; border-radius: 7px; background: var(--soft); }
+  .loading .view .card::before { top: 28px; width: 34%; }
+  .loading .view .card::after { top: 56px; width: 62%; height: 22px; border-radius: 11px; }
+  .loading .say { color: transparent; background: var(--soft); border-radius: 18px; max-width: 520px; min-height: 2.1em; }
+  .loading .say * { color: transparent !important; }
   @view-transition { navigation: auto; }
   @media (prefers-reduced-motion: no-preference) {
+    @keyframes breathe { from { opacity: .45; } to { opacity: 1; } }
+    .loading .view .card::before, .loading .view .card::after, .loading .say { animation: breathe .9s ease-in-out infinite alternate; }
+    @keyframes softin { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+    .soft { animation: softin .4s ease both; }
     @keyframes rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
     @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
     @keyframes slide-r { from { opacity: 0; transform: translateX(22px); } to { opacity: 1; transform: none; } }
@@ -281,7 +296,7 @@
   }
 </style>
 </head>
-<body class="intro">
+<body class="loading">
 <div class="wrap">
   <header class="nav">
     <div class="brand">Abundant Stream</div>
@@ -444,7 +459,10 @@
   var yt = null, feedDown = false, lastStatus = null, lastStatusTime = 0, alerts = [], prep = null, rs = null, rsTime = 0, rsOkTime = 0;
 
   function $(id) { return document.getElementById(id); }
-  function text(id, v) { $(id).textContent = v; }
+  // After the first reveal, the headline and the service card's text change with a short fade instead of a swap.
+  var revealed = false, SOFT = { say: 1, 'svc-k': 1, 'svc-title': 1, 'svc-sub': 1, 'ready-txt': 1, 'tally-txt': 1 };
+  function soften(el) { if (!revealed) return; el.classList.remove('soft'); void el.offsetWidth; el.classList.add('soft'); }
+  function text(id, v) { var el = $(id); if (el.textContent === v) return; el.textContent = v; if (SOFT[id]) soften(el); }
   function nowDenver() {
     var p = new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'short', hour: 'numeric', minute: 'numeric', second: 'numeric', hour12: false }).formatToParts(new Date());
     var g = function (t) { return p.find(function (x) { return x.type === t; }).value; };
@@ -923,6 +941,22 @@
   // re-reads both topics every minute while it's visible, and everything at once when it comes back into view.
   // lastPollOk = the last time a read of the status topic succeeded: only then can the page say the Mac is silent.
   var lastPollOk = 0, refreshing = false;
+  // First reveal: wait for each source's first answer (or failure), 2.5 seconds at most, then show everything at once.
+  var pending = { status: 1, alerts: 1, schedule: 1, prep: 1, restream: 1, youtube: 1, history: 1, setup: 1, replay: 1 };
+  function ready(k) {
+    if (!pending[k]) return; delete pending[k];
+    // The setup and replay checks need the real schedule and prep list, so they start once both are in.
+    if ((k === 'schedule' || k === 'prep') && !pending.schedule && !pending.prep) { loadSetup(); loadReplay(); }
+    if (!Object.keys(pending).length) reveal();
+  }
+  function reveal() {
+    if (revealed) return; revealed = true;
+    tick();
+    document.body.classList.remove('loading'); document.body.classList.add('intro');
+    renderNow(); renderMap(); movePill();
+    setTimeout(function () { document.body.classList.remove('intro'); }, 1500);
+  }
+  setTimeout(reveal, 2500);
   function pollTopic(topic, handler, since) {
     return fetch(NTFY + topic + '/json?poll=1&since=' + since, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw 0; return r.text(); }).then(function (t) {
       t.split('\n').forEach(function (l) { if (!l) return; try { var j = JSON.parse(l); if (j.event === 'message') handler(j); } catch (e) {} });
@@ -931,6 +965,7 @@
   }
   function load(topic, handler) {
     pollTopic(topic, handler, '12h').finally(function () {
+      ready(topic === STATUS_TOPIC ? 'status' : 'alerts');
       var es = new EventSource(NTFY + topic + '/sse');
       es.onmessage = function (ev) { try { var j = JSON.parse(ev.data); if (j.event === 'message') handler(j); } catch (e) {} };
     });
@@ -943,14 +978,14 @@
   function loadSchedule() {
     fetch('schedule.json', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (AbundantSchedule.valid(j)) SCHED = j;
-    }).catch(function () {}).finally(function () { buildServices(); tick(); renderPrep(); renderLinks(); });
+    }).catch(function () {}).finally(function () { buildServices(); tick(); renderPrep(); renderLinks(); ready('schedule'); });
   }
   function loadPrep() {
     // The worker's /prep adds the church's form submissions to prep.json; fall back to the file if it's unreachable.
     fetch(WORKER + '/prep', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw 0; return r.json(); })
       .catch(function () { return fetch('prep.json', { cache: 'no-store' }).then(function (r) { return r.json(); }); }).then(function (d) {
       prep = d; renderPrep(); renderLinks(); renderHero(); renderRun();
-    }).catch(function () { text('prep-note', 'Prep list unavailable'); });
+    }).catch(function () { text('prep-note', 'Prep list unavailable'); }).finally(function () { ready('prep'); });
   }
   function loadRestream() {
     fetch(RESTREAM_URL).then(function (r) { return r.json(); }).then(function (j) {
@@ -959,7 +994,7 @@
       if (j.ok || !rs || !rs.ok || j.t - rsOkTime >= 180) rs = j;
       if (j.ok) rsOkTime = j.t;
       rsTime = j.t; renderRestream(); markFeeding(); renderFeedbar();
-    }).catch(function () {});
+    }).catch(function () {}).finally(function () { ready('restream'); });
   }
 
   // One-line verdict: everything that needs attention, in plain words, at the top of the page.
@@ -1081,7 +1116,7 @@
         li.append(m, t); ul.appendChild(li);
       });
       text('setup-note', (r.label || '') + (j.last ? ', checked ' + fmtTs(j.last.at) : ', checked just now') + (r.ok ? ', all set' : ''));
-    }).catch(function () { text('setup-note', 'Unavailable'); });
+    }).catch(function () { text('setup-note', 'Unavailable'); }).finally(function () { ready('setup'); });
   }
 
   // Light / dark switch: auto (follow the device) → light → dark. Remembered on this device only.
@@ -1113,7 +1148,7 @@
   load(STATUS_TOPIC, handleStatus);
   load(ALERT_TOPIC, handleAlert);
   loadRestream(); setInterval(loadRestream, 60000);
-  function loadYouTube() { fetch(YOUTUBE_URL).then(function (r) { return r.json(); }).then(function (j) { yt = j; renderRestream(); renderStatus(); renderWatch(); renderLinks(); }).catch(function () {}); }
+  function loadYouTube() { fetch(YOUTUBE_URL).then(function (r) { return r.json(); }).then(function (j) { yt = j; renderRestream(); renderStatus(); renderWatch(); renderLinks(); }).catch(function () {}).finally(function () { ready('youtube'); }); }
   // Preview: a muted YouTube embed of the English or Spanish stream while it's live. The iframe is only
   // replaced when the chosen video changes, so it doesn't reload every two minutes.
   var watchSel = 'en'; try { watchSel = localStorage.getItem('preview') || 'en'; } catch (e) {}
@@ -1185,14 +1220,13 @@
       tb.appendChild(tr);
     });
   }
-  function loadHistory() { fetch(YOUTUBE_URL.replace('/youtube/status', '/history')).then(function (r) { return r.json(); }).then(function (l) { renderHistory(l); }).catch(function () {}); }
+  function loadHistory() { fetch(YOUTUBE_URL.replace('/youtube/status', '/history')).then(function (r) { return r.json(); }).then(function (l) { renderHistory(l); }).catch(function () {}).finally(function () { ready('history'); }); }
   loadHistory(); setInterval(loadHistory, 10 * 60000);
   loadYouTube(); setInterval(loadYouTube, 120000);
   setInterval(tick, 1000);
   setInterval(function () { renderChart(); renderHub(); renderLinks(); renderWatch(); }, 60000);
   setInterval(loadPrep, 10 * 60000);
-  loadSetup(); setInterval(loadSetup, 10 * 60000);
-  setTimeout(loadReplay, 4000); setInterval(loadReplay, 10 * 60000);
+  setInterval(loadSetup, 10 * 60000); setInterval(loadReplay, 10 * 60000); // first run: see ready()
   setInterval(catchUp, 60000);
   function refreshAll() { if (document.hidden) return; refreshing = true; catchUp(); loadRestream(); loadYouTube(); loadSetup(); loadPrep(); loadHistory(); loadReplay(); loadSchedule(); }
   document.addEventListener('visibilitychange', refreshAll);
@@ -1204,13 +1238,13 @@
 
   // ===================== Views (Dec 2026 redesign) =====================
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
-  function setHTML(id, html) { var el = $(id); if (el.innerHTML !== html) { el.innerHTML = html; if (FADE && FADE[id]) fadeNew(el, FADE[id]); } }
+  function setHTML(id, html) { var el = $(id); if (el.innerHTML !== html) { el.innerHTML = html; if (FADE && FADE[id]) fadeNew(el, FADE[id]); if (SOFT[id]) soften(el); } }
   // Lists that fill in as information arrives (Needs You, Up Next, the week, alerts, recent services, the Now card's
   // figures): items fade in when they first appear. Items already shown don't animate again when the list redraws.
   var FADE = { needs: 'text', 'upnext-list': 'text', week: 'text', 'hist-list': 'text', feed: 'text', facts: 'label' };
   var seenItems = {};
   function fadeNew(el, mode) {
-    var seen = seenItems[el.id] || (seenItems[el.id] = {}), fresh = 0, first = !Object.keys(seen).length && document.body.classList.contains('intro');
+    var seen = seenItems[el.id] || (seenItems[el.id] = {}), fresh = 0, first = false;
     Array.prototype.forEach.call(el.children, function (c) {
       var k = mode === 'label' && c.lastElementChild ? c.lastElementChild.textContent : c.textContent;
       if (seen[k]) c.classList.add('seen');
@@ -1260,7 +1294,6 @@
   document.querySelectorAll('.view').forEach(function (v) {
     Array.prototype.forEach.call(v.querySelectorAll('.hello, .say, .big, .card'), function (el, i) { el.style.setProperty('--i', Math.min(i, 6) * 0.07 + 's'); });
   });
-  setTimeout(function () { document.body.classList.remove('intro'); }, 1400);
   var tabsEls = Array.prototype.slice.call(document.querySelectorAll('.views [role=tab]'));
   tabsEls.forEach(function (b, i) {
     b.addEventListener('click', function () { showView(b.dataset.view, true); });
@@ -1295,12 +1328,14 @@
   // Replays: the worker checks Restream for a stream scheduled that day. Until it answers, the row stays neutral.
   var replayInfo = {};
   function loadReplay() {
-    weekRows().filter(function (r) { return r.replay && r.daysAway <= 3; }).forEach(function (r) {
+    var rows = weekRows().filter(function (r) { return r.replay && r.daysAway <= 3; }), left = rows.length;
+    if (!left) ready('replay');
+    rows.forEach(function (r) {
       fetch(WORKER + '/setup/check?date=' + r.date).then(function (x) { return x.json(); }).then(function (j) {
         var it = j && j.now && (j.now.items || []).filter(function (i) { return /replay/i.test(i.text); })[0];
         // ok: null means the worker couldn't read Restream: keep what we knew rather than call it missing.
         if (it && typeof it.ok === 'boolean') { replayInfo[r.date] = it; renderWeek(); renderNow(); }
-      }).catch(function () {});
+      }).catch(function () {}).finally(function () { if (!--left) ready('replay'); });
     });
   }
   function rowName(r) {
@@ -1360,7 +1395,7 @@
     else if (items.length && left) { c = 'warn'; html = esc(day) + ' is almost ready. <em>' + left + (left === 1 ? ' step' : ' steps') + ' to go.</em>'; }
     else if (items.length) html = 'All set for ' + esc(day) + '. <em>Everything is ready.</em>';
     else html = 'Next up, <em>' + esc(svc.label.replace(/ (\d)/, ' at $1')) + '.</em>';
-    setHTML('say', html); $('say').className = 'say' + (c ? ' ' + c : '');
+    var sayEl = $('say'), sayCls = 'say' + (c ? ' ' + c : ''), sayNew = sayEl.innerHTML !== html; if (sayNew || sayEl.className.replace(' soft', '') !== sayCls) { sayEl.className = sayCls; if (sayNew) setHTML('say', html); }
     // Service card
     var tags = [];
     if (svc.spanish && !svc.replay) tags.push(on ? 'Spanish Live' : 'Spanish');
@@ -1528,7 +1563,7 @@
     if (box.classList.contains('drawing')) return; // let the opening line drawing finish before updating
     setHTML('map', '<svg viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true">' + paths + '</svg>' + html);
     // Draw the lines once, when the first real report arrives (not over the "waiting" placeholder).
-    if (!mapDrawn && lastStatus && !stale) {
+    if (!mapDrawn && revealed && lastStatus && !stale) {
       mapDrawn = true;
       if (!window.matchMedia || !matchMedia('(prefers-reduced-motion: reduce)').matches) {
         Array.prototype.forEach.call(box.querySelectorAll('svg path'), function (pth) { try { pth.style.setProperty('--len', Math.ceil(pth.getTotalLength()) + 1); } catch (e) {} });
