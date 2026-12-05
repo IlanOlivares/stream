@@ -107,6 +107,23 @@
   });
   window.addEventListener('pageshow', function () { document.body.classList.remove('leaving'); });
 
+  // Pick up a newly published version straight away (same as the dashboard): compare the copies this page was opened
+  // from (the page and this shared header) with the server's current ones, and reload once if either differs.
+  if (home) (function () {
+    function h(t) { var x = 0; for (var i = 0; i < t.length; i++) x = (x * 31 + t.charCodeAt(i)) | 0; return String(x); }
+    function pair(u) {
+      return Promise.all([fetch(u, { cache: 'force-cache' }).then(function (r) { return r.text(); }),
+        fetch(u, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw 0; return r.text(); })]);
+    }
+    try {
+      Promise.all([pair(location.pathname), pair(PAGES + 'shell.js')]).then(function (v) {
+        var mine = h(v[0][0]) + '.' + h(v[1][0]), latest = h(v[0][1]) + '.' + h(v[1][1]), key = 'reloadedFor:' + location.pathname;
+        if (mine === latest || sessionStorage.getItem(key) === latest) return;
+        sessionStorage.setItem(key, latest); location.reload();
+      }).catch(function () {});
+    } catch (e) {}
+  })();
+
   // On-air pill: the church Mac's latest report. Shown only once it has been read, so it never guesses.
   var tally = el.querySelector('.shell-tally');
   function readTally() {

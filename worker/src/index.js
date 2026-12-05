@@ -224,7 +224,7 @@ async function platformNames(env) {
   const r = await fetch(RS_API + '/v2/platform/all');
   const list = r.ok ? await r.json() : [];
   const map = {}; (Array.isArray(list) ? list : []).forEach(p => { map[p.id] = p.name; });
-  await env.STATE.put('rs_platforms', JSON.stringify(map), { expirationTtl: 7 * 86400 });
+  if (Object.keys(map).length) await env.STATE.put('rs_platforms', JSON.stringify(map), { expirationTtl: 7 * 86400 });
   return map;
 }
 // Restream's newer app chooses destinations per stream (event) instead of global on/off switches, and the
@@ -233,8 +233,12 @@ async function platformNames(env) {
 // A stream in progress counts whatever it is. Otherwise only the reusable live stream counts (the one the
 // ATEM feeds, no scheduled time); scheduled events such as Saturday's replay upload are ignored until they run.
 async function readEvent(env) {
-  for (const p of ['/v2/user/events/in-progress', '/v2/user/events/upcoming']) {
-    const r = await rsGet(env, p);
+  // Both lists are asked for at once (faster); the stream in progress still wins, and the upcoming list only matters without one.
+  const paths = ['/v2/user/events/in-progress', '/v2/user/events/upcoming'];
+  const got = await Promise.all(paths.map(p => rsGet(env, p).catch(e => ({ status: 0, body: null, error: e }))));
+  for (let i = 0; i < paths.length; i++) {
+    const p = paths[i], r = got[i];
+    if (r.error) throw r.error;
     // An unreadable list is an error, not "no stream": callers retry instead of trusting the old on/off flags.
     if (r.status !== 200 || !Array.isArray(r.body)) throw new Error('Restream events HTTP ' + r.status);
     let list = r.body;
@@ -248,10 +252,8 @@ async function readEvent(env) {
   return null;
 }
 async function readChannels(env, withEvent) {
-  const r = await rsGet(env, '/v2/user/channel/all');
+  const [r, names, ev] = await Promise.all([rsGet(env, '/v2/user/channel/all'), platformNames(env), readEvent(env)]);
   if (r.status !== 200 || !Array.isArray(r.body)) throw new Error('Restream channel list HTTP ' + r.status);
-  const names = await platformNames(env);
-  const ev = await readEvent(env);
   const channels = r.body.map(c => ({ name: c.displayName, platform: names[c.streamingPlatformId] || ('Platform ' + c.streamingPlatformId),
     enabled: ev ? ev.ids.has(String(c.id)) : !!c.enabled }));
   return withEvent ? { channels, event: ev ? { title: ev.title, live: ev.live, count: ev.count } : null } : channels;
@@ -262,7 +264,7 @@ async function restreamStatus(req, env, ctx) {
   const hit = await cache.match(key);
   if (hit) return hit;
   let body;
-  try { const rc = await readChannels(env, true); body = { t: Math.floor(Date.now() / 1000), ok: true, channels: rc.channels, event: rc.event, feed: await feedInfo(env).catch(() => null) }; }
+  try { const [rc, feed] = await Promise.all([readChannels(env, true), feedInfo(env).catch(() => null)]); body = { t: Math.floor(Date.now() / 1000), ok: true, channels: rc.channels, event: rc.event, feed }; }
   catch (e) { body = { t: Math.floor(Date.now() / 1000), ok: false, error: String(e.message || e).slice(0, 200) }; }
   const res = new Response(JSON.stringify(body), { headers: cors });
   ctx.waitUntil(cache.put(key, res.clone()));
@@ -1495,14 +1497,29 @@ async function setupCheck(env, date) {
 // ---------- Replay days (Saturday): is the pre-recorded stream scheduled in Restream, at the right time? ----------
 // Throws if Restream can't be read, so callers can retry instead of reporting a replay as missing.
 async function replayState(env, date, rep) {
-  const r = await rsGet(env, '/v2/user/events/upcoming');
+  const [r, ch, names] = await Promise.all([rsGet(env, '/v2/user/events/upcoming'), rsGet(env, '/v2/user/channel/all').catch(() => null), platformNames(env).catch(() => ({}))]);
   if (r.status !== 200 || !Array.isArray(r.body)) throw new Error('Restream said ' + r.status);
   const name = S.DAY_NAMES[rep.day] + ' replay';
   const ev = r.body.filter(e => e.scheduledFor && denverDate(e.scheduledFor * 1000) === date).sort((a, b) => a.scheduledFor - b.scheduledFor)[0];
   if (!ev) return { ok: false, scheduled: false, text: name + ' not scheduled in Restream yet' };
   // The replay goes out 10 minutes before the service time, like a live Go Live; anything from 15 minutes early to on time is fine.
   const early = rep.start - denverClock(ev.scheduledFor * 1000).min, timeOk = early >= 0 && early <= 15;
-  return { ok: timeOk, scheduled: true, at: ev.scheduledFor, text: timeOk ? `${name} scheduled in Restream (${clock(ev.scheduledFor)})` : `${name} is scheduled in Restream for ${clock(ev.scheduledFor)}, but the service time is ${S.clock(rep.start)}` };
+  // Where it will go: YouTube, Facebook and the church app (Subsplash) must be selected on the scheduled replay itself.
+  // missing = null when the channel list couldn't be read: unknown, never reported as off.
+  let missing = null;
+  if (ch && ch.status === 200 && Array.isArray(ch.body) && ch.body.length && Object.keys(names).length) {
+    const ids = new Set((ev.destinations || []).map(d => String(d.channelId)));
+    const chans = ch.body.map(c => ({ name: c.displayName, platform: names[c.streamingPlatformId] || '', on: ids.has(String(c.id)) }));
+    const need = { YouTube: YT, Facebook: FB, Subsplash: SUB };
+    missing = Object.keys(need).filter(k => !chans.some(c => need[k](c) && c.on));
+  }
+  const list = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] : a[0];
+  const destBad = !!(missing && missing.length), when = clock(ev.scheduledFor);
+  const probs = [], fix = [];
+  if (!timeOk) { probs.push('the service time is ' + S.clock(rep.start)); fix.push('Fix the start time in Restream.'); }
+  if (destBad) { probs.push(list(missing) + (missing.length > 1 ? ' are' : ' is') + ' turned off'); fix.push('Turn ' + (missing.length > 1 ? 'them' : 'it') + ' on for the scheduled replay in Restream.'); }
+  return { ok: timeOk && !destBad, scheduled: true, at: ev.scheduledFor, dests: missing ? !destBad : null, fix: fix.join(' '),
+    text: probs.length ? `${name} is scheduled in Restream for ${when}, but ${probs.join(' and ')}` : `${name} scheduled in Restream (${when})` };
 }
 // ✅ once, as soon as the replay shows up in Restream (looked for every 30 minutes, today and tomorrow).
 // ⚠️ at 10:00 am and again at 2:00 pm on the day if it's still missing or at the wrong time.
@@ -1519,7 +1536,7 @@ async function checkReplay(env, ts) {
         const st = await replayState(env, date, rep);
         if (st.ok) return 'scheduled';
         const again = warnMin < 14 * 60 && rep.start - 30 > 14 * 60 ? ' I\'ll check again at 2:00 pm.' : '';
-        await notify(st.scheduled ? `⚠️ ${label} today: ${st.text}. Fix the start time in Restream.` : `⚠️ ${label} today isn't scheduled in Restream yet. Upload Wednesday's recording to Restream, then ask Claude to schedule the replay.${again}`, 'setup,warning');
+        await notify(st.scheduled ? `⚠️ ${label} today: ${st.text}. ${st.fix}` : `⚠️ ${label} today isn't scheduled in Restream yet. Upload Wednesday's recording to Restream, then ask Claude to schedule the replay.${again}`, 'setup,warning');
         return 'warned';
       }));
     }
@@ -1527,7 +1544,7 @@ async function checkReplay(env, ts) {
       const st = await replayState(env, date, rep).catch(() => null);
       if (st && st.ok) {
         await env.STATE.put('replay_ok_' + date, '1', { expirationTtl: 3 * 86400 });
-        await notify(`✅ ${label} ${when} is scheduled in Restream for ${clock(st.at)}.`, 'setup,ok');
+        await notify(`✅ ${label} ${when} is scheduled in Restream for ${clock(st.at)}${st.dests ? ', going to YouTube, Facebook and Subsplash' : ''}.`, 'setup,ok');
         out.push('announced');
       }
     }
@@ -1790,8 +1807,11 @@ export default {
     if (path === '/setup/check') {
       // Dry run of the day-before check (sends nothing). ?date=YYYY-MM-DD, default tomorrow. The last scheduled result is under "last".
       const d = new URL(req.url).searchParams.get('date') || S.addDays(denverDate(Date.now()), 1);
-      try { return json({ now: await setupCheck(env, d), last: JSON.parse(await env.STATE.get('setup_' + d) || 'null'),
-        links: { messageOutline: await shareTarget(SHARE.outline).catch(e => 'error: ' + e.message), escuche: await shareTarget(SHARE.spanish).catch(e => 'error: ' + e.message) } }, 30); }
+      try {
+        const [now, last, messageOutline, escuche] = await Promise.all([setupCheck(env, d), env.STATE.get('setup_' + d),
+          shareTarget(SHARE.outline).catch(e => 'error: ' + e.message), shareTarget(SHARE.spanish).catch(e => 'error: ' + e.message)]);
+        return json({ now, last: JSON.parse(last || 'null'), links: { messageOutline, escuche } }, 30);
+      }
       catch (e) { return json({ error: String(e.message || e) }); }
     }
     if (path === '/youtube/spanish') {

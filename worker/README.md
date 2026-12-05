@@ -58,6 +58,8 @@ Runs every minute. It watches, alerts and turns Restream destinations off. It ne
   outline, any Saturday replay, and whether shared items may change yet: permanent links and the Restream title wait
   until every earlier service has ended). The Mac Mini's hourly scheduled task does the work in Chrome and marks each
   step with `POST /prep/status {date, sid, step}`. A resend keeps progress and lists what changed (`updates`).
+- **Replay checks** also confirm the scheduled replay has YouTube, Facebook and Subsplash selected; an unreadable
+  channel list counts as unknown, never as off. Restream reads for `/restream/status` and `/setup/check` run in parallel.
 - All times come from `schedule.json` (see the repo README).
 
 Routes: `/restream/status` (includes the feed), `/youtube/status`, `/history`, `/feed` (read by the status page);

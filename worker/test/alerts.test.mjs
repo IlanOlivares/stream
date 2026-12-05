@@ -75,7 +75,19 @@ let fails = 0; const ok = (name, cond, extra) => { if (!cond) fails++; console.l
   ok('replay: wrong start time is flagged', sent.length === 1 && sent[0].includes('5:30'), sent);
   const env3 = mkEnv(); sent = []; world.upcoming = [{ id: 'e', scheduledFor: T('2026-12-05T16:50:00-07:00') / 1000 }]; 
   for (const m of ['22:30', '23:00']) { at(`2026-12-04T${m}:10-07:00`); await run(env3, `2026-12-04T${m}:00-07:00`); }
-  ok('replay: ✅ the night before, once', sent.filter(m => m.includes('replay')).length === 1 && sent.some(m => m.includes('tomorrow')), sent); }
+  ok('replay: ✅ the night before, once', sent.filter(m => m.includes('replay')).length === 1 && sent.some(m => m.includes('tomorrow')), sent);
+  // Destinations on the scheduled replay itself.
+  const rc = [{ id: 1, displayName: 'Abundant Church', streamingPlatformId: 5 }, { id: 2, displayName: 'Abundant Church', streamingPlatformId: 37 }, { id: 3, displayName: 'Subsplash Live', streamingPlatformId: 1 }];
+  const rev = ids => [{ id: 'e', scheduledFor: T('2026-12-05T16:50:00-07:00') / 1000, destinations: ids.map(i => ({ id: 'd' + i, channelId: i })) }];
+  const env4 = mkEnv(); sent = []; world.channels = rc; world.upcoming = rev([1, 3]);
+  for (const m of ['09:30', '10:00', '10:01', '10:30']) { at(`2026-12-05T${m}:10-07:00`); await run(env4, `2026-12-05T${m}:00-07:00`); }
+  ok('replay: one ⚠️ when Facebook is not selected, no ✅', sent.length === 1 && sent[0].startsWith('⚠️') && sent[0].includes('Facebook is turned off') && sent[0].includes('Turn it on'), sent);
+  sent = []; world.upcoming = rev([1, 2, 3]);
+  for (const m of ['11:00', '14:00']) { at(`2026-12-05T${m}:10-07:00`); await run(env4, `2026-12-05T${m}:00-07:00`); }
+  ok('replay: ✅ names the destinations once all three are selected', sent.length === 1 && sent[0].startsWith('✅') && sent[0].includes('YouTube, Facebook and Subsplash'), sent);
+  const env5 = mkEnv(); sent = []; world.channels = []; world.upcoming = rev([1]);
+  for (const m of ['10:00', '10:30']) { at(`2026-12-05T${m}:10-07:00`); await run(env5, `2026-12-05T${m}:00-07:00`); }
+  ok('replay: unreadable channel list is never reported as off', sent.length === 1 && sent[0].startsWith('✅') && !sent[0].includes('going to'), sent); }
 // 5. A quiet weekday minute sends nothing; Friday 8 pm sends no replay nag.
 { const env = mkEnv(); sent = []; world = { topics: { status: fresh(3000), alerts: [] }, upcoming: [] };
   for (const m of ['15:00', '15:05', '15:07']) { at(`2026-12-03T${m}:10-07:00`); await run(env, `2026-12-03T${m}:00-07:00`); }
