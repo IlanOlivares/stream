@@ -270,6 +270,9 @@
   .loading .say { color: transparent; background: var(--soft); border-radius: 18px; max-width: 520px; min-height: 2.1em; }
   .loading .say * { color: transparent !important; }
   @view-transition { navigation: auto; }
+  header.nav { view-transition-name: site-header; }
+  @media (max-width: 820px) { .views { view-transition-name: site-dock; } }
+  body.leaving { opacity: 0; transition: opacity .18s ease; }
   @media (prefers-reduced-motion: no-preference) {
     @keyframes breathe { from { opacity: .45; } to { opacity: 1; } }
     .loading .view .card::before, .loading .view .card::after, .loading .say { animation: breathe .9s ease-in-out infinite alternate; }
@@ -281,7 +284,9 @@
     @keyframes slide-l { from { opacity: 0; transform: translateX(-22px); } to { opacity: 1; transform: none; } }
     @keyframes draw { to { stroke-dashoffset: 0; } }
     @keyframes pop { 0% { transform: scale(.82); } 60% { transform: scale(1.08); } 100% { transform: none; } }
-    .intro header.nav { animation: fadein .5s ease both; }
+    html:not(.vt) header.nav { animation: fadein .5s ease both; }
+    @keyframes fadeout { to { opacity: 0; transform: translateY(4px); } }
+    .view.swap-out { animation: fadeout .13s ease both; }
     .intro .view .card, .intro .view .hello, .intro .view .say, .intro .view .big { animation: rise .65s cubic-bezier(.2, .75, .25, 1) backwards; animation-delay: var(--i, 0s); }
     .view.swap-r { animation: slide-r .34s cubic-bezier(.2, .75, .25, 1) both; }
     .view.swap-l { animation: slide-l .34s cubic-bezier(.2, .75, .25, 1) both; }
@@ -295,6 +300,10 @@
     #needs > li.seen, #upnext-list > .seen, #week > li.seen, #hist-list > .seen, #feed > li.seen, #facts > .seen { animation: none; }
   }
 </style>
+<script>
+  // Arriving through a page-to-page transition (dashboard and report, newer browsers): the header holds still, so skip its fade-in.
+  window.addEventListener('pagereveal', function (e) { if (e.viewTransition) document.documentElement.classList.add('vt'); });
+</script>
 </head>
 <body class="loading">
 <div class="wrap">
@@ -1266,15 +1275,26 @@
 
   // --- View switching: bottom dock on phones, top switcher on computers. Remembered per device and in the URL hash.
   var VIEWS = ['now', 'week', 'history', 'tools'];
-  var curView = null;
+  var curView = null, swapTimer = null;
   function showView(v, push) {
     if (VIEWS.indexOf(v) < 0) v = 'now';
     var from = curView; curView = v;
-    VIEWS.forEach(function (n) { $('v-' + n).hidden = n !== v; });
-    if (from && from !== v) {
-      var el = $('v-' + v); el.classList.remove('swap-r', 'swap-l'); void el.offsetWidth;
-      el.classList.add(VIEWS.indexOf(v) > VIEWS.indexOf(from) ? 'swap-r' : 'swap-l');
-      el.addEventListener('animationend', function done(e) { if (e.target !== el) return; el.classList.remove('swap-r', 'swap-l'); el.removeEventListener('animationend', done); });
+    var moving = from && from !== v, animate = moving && !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    // One movement: the section you're leaving fades out briefly, then the new one slides in from the side of its tab.
+    function apply() {
+      VIEWS.forEach(function (n) { var x = $('v-' + n); x.classList.remove('swap-out'); x.hidden = n !== curView; });
+      if (animate && curView === v) {
+        var el = $('v-' + v); el.classList.remove('swap-r', 'swap-l'); void el.offsetWidth;
+        el.classList.add(VIEWS.indexOf(v) > VIEWS.indexOf(from) ? 'swap-r' : 'swap-l');
+        el.addEventListener('animationend', function done(e) { if (e.target !== el) return; el.classList.remove('swap-r', 'swap-l'); el.removeEventListener('animationend', done); });
+      }
+      if (curView === 'tools') renderChart();
+      if (curView === 'now') renderMap();
+      window.scrollTo(0, 0);
+    }
+    clearTimeout(swapTimer);
+    if (animate) { $('v-' + from).classList.add('swap-out'); swapTimer = setTimeout(apply, 130); } else apply();
+    if (moving) {
       var tb = document.querySelector('.views [data-view="' + v + '"]');
       if (tb) { tb.classList.remove('popped'); void tb.offsetWidth; tb.classList.add('popped'); }
     }
@@ -1282,10 +1302,22 @@
     movePill();
     try { localStorage.setItem('view', v); } catch (e) {}
     if (push && location.hash !== '#' + v) history.replaceState(null, '', v === 'now' ? location.pathname + location.search : '#' + v);
-    if (v === 'tools') renderChart();
-    if (v === 'now') renderMap();
-    window.scrollTo(0, 0);
   }
+
+  // Leaving for another page of the platform: a short fade-out instead of a hard cut. Browsers that animate
+  // same-site page changes themselves (view transitions) are left to it; the form lives on another site, so it always fades.
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[href]');
+    if (!a || a.target === '_blank' || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    var u; try { u = new URL(a.href, location.href); } catch (x) { return; }
+    var platform = u.origin === location.origin || /ilanolivares\.github\.io$|abundant-stream\.[\w-]+\.workers\.dev$/.test(u.hostname);
+    if (!platform || (u.origin === location.origin && u.pathname === location.pathname)) return;
+    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (u.origin === location.origin && 'onpagereveal' in window) return;
+    e.preventDefault(); document.body.classList.add('leaving');
+    setTimeout(function () { location.href = u.href; }, 190);
+  });
+  window.addEventListener('pageshow', function () { document.body.classList.remove('leaving'); });
   // The highlight behind the selected tab slides from one tab to the next.
   var tabPill = document.createElement('span'); tabPill.className = 'pill'; tabPill.setAttribute('aria-hidden', 'true');
   document.querySelector('.views').insertBefore(tabPill, document.querySelector('.views').firstChild);

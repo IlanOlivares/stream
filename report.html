@@ -97,15 +97,29 @@
   @media print { .months { display: none; } body { padding: 0; } .stats, .tile, details.svc { box-shadow: none; border: 1px solid var(--line); } }
   /* Opening entrance (same as the dashboard): the page's blocks rise in turn. Skipped for reduced motion. */
   @view-transition { navigation: auto; }
+  /* Until the service records arrive: quiet placeholders in place of dashes, then one reveal (as on the dashboard). */
+  .loading .stats, .loading .tile, .loading details.svc { position: relative; }
+  .loading .stats > *, .loading .tile > *, .loading details.svc > *, .loading .hero h1, .loading .months, .loading .fine { visibility: hidden; }
+  .loading .tile { min-height: 240px; }
+  .loading .stats::before, .loading .stats::after, .loading .tile::before, .loading .tile::after, .loading details.svc::before { content: ""; position: absolute; left: 24px; height: 14px; border-radius: 7px; background: var(--soft); }
+  .loading .stats::before, .loading .tile::before { top: 26px; width: 30%; }
+  .loading .stats::after, .loading .tile::after { top: 54px; width: 58%; height: 22px; border-radius: 11px; }
+  .loading details.svc::before { top: 24px; width: 40%; }
   @media (prefers-reduced-motion: no-preference) {
     @keyframes rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
-    main > * { animation: rise .65s cubic-bezier(.2, .75, .25, 1) backwards; }
-    main > :nth-child(2) { animation-delay: .07s; } main > :nth-child(3) { animation-delay: .14s; } main > :nth-child(4) { animation-delay: .21s; }
-    main > :nth-child(5) { animation-delay: .28s; } main > :nth-child(n+6) { animation-delay: .35s; }
+    @keyframes breathe { from { opacity: .45; } to { opacity: 1; } }
+    .loading .stats::before, .loading .stats::after, .loading .tile::before, .loading .tile::after, .loading details.svc::before { animation: breathe .9s ease-in-out infinite alternate; }
+    .intro main > * { animation: rise .65s cubic-bezier(.2, .75, .25, 1) backwards; }
+    .intro main > :nth-child(2) { animation-delay: .07s; } .intro main > :nth-child(3) { animation-delay: .14s; } .intro main > :nth-child(4) { animation-delay: .21s; }
+    .intro main > :nth-child(5) { animation-delay: .28s; } .intro main > :nth-child(n+6) { animation-delay: .35s; }
   }
 </style>
+<script>
+  // Arriving through a page-to-page transition (dashboard and report, newer browsers): the header holds still, so skip its fade-in.
+  window.addEventListener('pagereveal', function (e) { if (e.viewTransition) document.documentElement.classList.add('vt'); });
+</script>
 </head>
-<body>
+<body class="loading">
 <div class="wrap">
   <header id="shell" data-section="history" data-back="#history" data-back-label="Back to History"></header>
 <main>
@@ -165,7 +179,7 @@
     var top = withV.slice().sort(function (a, b) { return b.peakViewers - a.peakViewers; })[0];
     var clean = list.filter(function (h) { return h.ok; }).length;
     var days = {}; list.forEach(function (h) { days[h.date] = 1; });
-    $('n-svc').textContent = list.length; $('s-svc').textContent = 'On ' + Object.keys(days).length + ' days';
+    $('n-svc').textContent = list.length; var nd = Object.keys(days).length; $('s-svc').textContent = 'On ' + nd + (nd === 1 ? ' day' : ' days');
     $('n-avg').textContent = withV.length ? Math.round(sum / withV.length).toLocaleString('en-US') : '–';
     var sunday = withV.filter(function (h) { return /^sun/.test(keyOf(h) || ''); });
     $('s-avg').textContent = sunday.length ? 'Sundays: ' + Math.round(sunday.reduce(function (t, h) { return t + h.peakViewers; }, 0) / sunday.length).toLocaleString('en-US') + ' per service' : '';
@@ -229,7 +243,11 @@
     hist = (list || []).filter(function (h) { return h && h.date; });
     hist.forEach(function (h) { var mo = h.date.slice(0, 7); if (months.indexOf(mo) < 0) months.push(mo); });
     months.sort().reverse(); idx = 0; render();
-  }).catch(function () { $('title').textContent = 'Unavailable'; $('tbl-note').textContent = 'The service records couldn\'t be loaded. Try again in a minute.'; });
+  }).catch(function () { $('title').textContent = 'Unavailable'; $('tbl-note').textContent = 'The service records couldn\'t be loaded. Try again in a minute.'; }).finally(reveal);
+  // One reveal, when the records are in (3 seconds at most).
+  var shown = false;
+  function reveal() { if (shown) return; shown = true; document.body.classList.remove('loading'); document.body.classList.add('intro'); setTimeout(function () { document.body.classList.remove('intro'); }, 1500); }
+  setTimeout(function () { if (!shown) { $('title').textContent = 'Still loading'; reveal(); } }, 3000);
 })();
 </script>
 <script src="shell.js"></script>

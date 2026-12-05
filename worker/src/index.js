@@ -1048,7 +1048,7 @@ function formPage(env, msg, ok, notes) {
 <meta name="theme-color" content="#fbeeea">
 <script>
 /* Opened from the dashboard: ?from=dashboard&theme=light|dark|auto. Keep both for this tab so the page matches the dashboard. */
-(function(){var d=document.documentElement,q=location.search;try{var t=/[?&]theme=(light|dark|auto)(&|$)/.exec(q);if(t)sessionStorage.setItem('theme',t[1]);if(/[?&]from=dashboard/.test(q))sessionStorage.setItem('fromDash','1');var m=sessionStorage.getItem('theme');if(m==='light'||m==='dark')d.setAttribute('data-theme',m);if(sessionStorage.getItem('fromDash'))d.classList.add('in-dash')}catch(e){}
+(function(){var d=document.documentElement,q=location.search;try{var t=/[?&]theme=(light|dark|auto)(&|$)/.exec(q);if(t)sessionStorage.setItem('theme',t[1]);if(/[?&]from=dashboard/.test(q))sessionStorage.setItem('fromDash','1');var m=sessionStorage.getItem('theme');if(m==='light'||m==='dark')d.setAttribute('data-theme',m);if(sessionStorage.getItem('fromDash')){d.classList.add('in-dash');var pl=document.createElement('link');pl.rel='preload';pl.as='script';pl.href='${PAGES}shell.js';document.head.appendChild(pl)}}catch(e){}
 var m2=d.getAttribute('data-theme'),dark=m2==='dark'||(!m2&&matchMedia('(prefers-color-scheme: dark)').matches);document.querySelector('meta[name="theme-color"]').setAttribute('content',dark?'#0e1420':'#fbeeea')})();
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..700&display=swap">
@@ -1118,7 +1118,10 @@ button.go:focus-visible,button.sec:focus-visible{outline:2px solid var(--rose);o
 @media (max-width:520px){.opts.two{grid-template-columns:minmax(0,1fr)}.card{padding:20px;border-radius:24px}.unlock{grid-template-columns:minmax(0,1fr)}}
 /* Opened from the dashboard: the shared header (shell.js) with the section tabs, on-air pill and theme button. */
 .in-dash body{padding:max(18px,env(safe-area-inset-top)) 18px 0}
-.in-dash main{padding:0 0 72px}.in-dash main>.brand{display:none}
+.in-dash main{padding:42px 0 72px}.in-dash main.has-back{padding-top:0}
+/* The shared header loads a moment after the page: its space is held so nothing moves when it arrives. */
+.in-dash #shell:not(.shell){display:block!important;min-height:44px;max-width:1180px;margin:0 auto 30px}
+@media (max-width:820px){.in-dash #shell:not(.shell){min-height:32px;margin-bottom:22px}}.in-dash main>.brand{display:none}
 @media (display-mode:standalone){.in-dash body{padding-top:calc(env(safe-area-inset-top) + 34px)}}
 </style></head><body>
 <header id="shell" data-section="week" data-back="#week" data-back-label="Back to Week" hidden></header>
