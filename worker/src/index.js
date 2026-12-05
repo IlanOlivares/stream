@@ -1094,6 +1094,9 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--rose);ba
 .status{font-size:14.5px;color:var(--ink-2);display:flex;align-items:center;gap:10px}.status:empty{display:none}.status.no{color:var(--warn)}.status.ok{color:var(--ok)}
 .spin{width:14px;height:14px;border-radius:50%;border:2px solid var(--line-2);border-top-color:var(--rose);animation:sp .8s linear infinite;flex:none}@keyframes sp{to{transform:rotate(1turn)}}
 @media (prefers-reduced-motion:reduce){.spin{animation:none}.q,.opt-b{transition:none}}
+/* Opening entrance, same as the dashboard: the page's blocks rise in turn. Skipped for reduced motion. */
+@media (prefers-reduced-motion:no-preference){@keyframes rise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+main>*{animation:rise .65s cubic-bezier(.2,.75,.25,1) backwards}main>:nth-child(2){animation-delay:.07s}main>:nth-child(3){animation-delay:.14s}main>:nth-child(4){animation-delay:.21s}main>:nth-child(5){animation-delay:.28s}main>:nth-child(n+6){animation-delay:.35s}}
 .linkbtn{background:none;border:0;padding:0;font:550 14.5px var(--font);color:var(--rose);cursor:pointer;justify-self:start}
 .seg{display:inline-flex;background:var(--sunk);border-radius:999px;padding:4px;gap:2px;justify-self:start}
 .seg input{position:absolute;opacity:0;width:1px;height:1px}.seg label{display:block;font-weight:550;font-size:14.5px;padding:8px 16px;border-radius:999px;cursor:pointer;color:var(--ink-2)}
