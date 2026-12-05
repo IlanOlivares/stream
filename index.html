@@ -83,6 +83,11 @@
   .views button { border: 0; background: none; height: 36px; padding: 0 20px; border-radius: 999px; font-weight: 600; font-size: 15px; color: var(--ink-2); cursor: pointer; display: inline-flex; align-items: center; gap: 7px; }
   .views button svg { display: none; width: 22px; height: 22px; }
   .views button[aria-selected="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(60,20,10,.08); }
+  /* Sliding highlight behind the selected tab (added by the script; the plain highlight above is the fallback). */
+  .views { position: relative; }
+  .views .pill { position: absolute; top: 4px; left: 0; height: 36px; border-radius: 999px; background: var(--card); box-shadow: 0 1px 3px rgba(60,20,10,.08); pointer-events: none; }
+  .views.has-pill button { position: relative; z-index: 1; }
+  .views.has-pill button[aria-selected="true"] { background: none; box-shadow: none; }
   .views .badge { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--sun); color: #fff; font-size: 11.5px; font-weight: 700; display: inline-grid; place-items: center; }
   @keyframes beat { 50% { opacity: .35; } }
 
@@ -240,6 +245,7 @@
     .views button { flex: 1; height: 54px; flex-direction: column; gap: 3px; padding: 0; font-size: 11.5px; border-radius: 18px; position: relative; }
     .views button svg { display: block; }
     .views button[aria-selected="true"] { background: none; box-shadow: none; color: var(--rose); }
+    .views .pill { top: 6px; height: 54px; border-radius: 18px; background: color-mix(in srgb, var(--rose) 12%, transparent); box-shadow: none; }
     .views .badge { position: absolute; top: 4px; left: calc(50% + 6px); }
     .now, .two { grid-template-columns: minmax(0, 1fr); }
     .card { padding: 20px; border-radius: 28px; }
@@ -250,9 +256,30 @@
     .watch { grid-template-columns: minmax(0, 1fr); }
   }
   @media (prefers-reduced-motion: reduce) { .tally.live i { animation: none; } .prog .f { transition: none; } }
+  /* Motion: one entrance when the page opens (cards rise in turn, the signal lines draw), a short slide between
+     sections and a sliding tab highlight. Everything here is skipped when the device asks for reduced motion. */
+  @view-transition { navigation: auto; }
+  @media (prefers-reduced-motion: no-preference) {
+    @keyframes rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+    @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes slide-r { from { opacity: 0; transform: translateX(22px); } to { opacity: 1; transform: none; } }
+    @keyframes slide-l { from { opacity: 0; transform: translateX(-22px); } to { opacity: 1; transform: none; } }
+    @keyframes draw { to { stroke-dashoffset: 0; } }
+    @keyframes pop { 0% { transform: scale(.82); } 60% { transform: scale(1.08); } 100% { transform: none; } }
+    .intro header.nav { animation: fadein .5s ease both; }
+    .intro .view .card, .intro .view .hello, .intro .view .say, .intro .view .big { animation: rise .65s cubic-bezier(.2, .75, .25, 1) backwards; animation-delay: var(--i, 0s); }
+    .view.swap-r { animation: slide-r .34s cubic-bezier(.2, .75, .25, 1) both; }
+    .view.swap-l { animation: slide-l .34s cubic-bezier(.2, .75, .25, 1) both; }
+    .map.drawing > svg path { stroke-dasharray: var(--len) var(--len); stroke-dashoffset: var(--len); animation: draw 1.2s cubic-bezier(.45, 0, .2, 1) .45s forwards; }
+    .map.drawing > svg path.stby { stroke-dasharray: 2 9; stroke-dashoffset: 0; animation: fadein .6s ease 1.2s both; }
+    .map.drawing .st { animation: fadein .45s ease both; animation-delay: var(--d, .4s); }
+    .views .pill.ready { transition: transform .38s cubic-bezier(.2, .75, .25, 1), width .38s cubic-bezier(.2, .75, .25, 1); }
+    .views button.popped svg { animation: pop .34s ease; }
+    .fact { animation: fadein .4s ease both; }
+  }
 </style>
 </head>
-<body>
+<body class="intro">
 <div class="wrap">
   <header class="nav">
     <div class="brand">Abundant Stream</div>
@@ -1182,16 +1209,43 @@
 
   // --- View switching: bottom dock on phones, top switcher on computers. Remembered per device and in the URL hash.
   var VIEWS = ['now', 'week', 'history', 'tools'];
+  var curView = null;
   function showView(v, push) {
     if (VIEWS.indexOf(v) < 0) v = 'now';
+    var from = curView; curView = v;
     VIEWS.forEach(function (n) { $('v-' + n).hidden = n !== v; });
+    if (from && from !== v) {
+      var el = $('v-' + v); el.classList.remove('swap-r', 'swap-l'); void el.offsetWidth;
+      el.classList.add(VIEWS.indexOf(v) > VIEWS.indexOf(from) ? 'swap-r' : 'swap-l');
+      el.addEventListener('animationend', function done(e) { if (e.target !== el) return; el.classList.remove('swap-r', 'swap-l'); el.removeEventListener('animationend', done); });
+      var tb = document.querySelector('.views [data-view="' + v + '"]');
+      if (tb) { tb.classList.remove('popped'); void tb.offsetWidth; tb.classList.add('popped'); }
+    }
     document.querySelectorAll('.views [role=tab]').forEach(function (b) { b.setAttribute('aria-selected', String(b.dataset.view === v)); b.tabIndex = b.dataset.view === v ? 0 : -1; });
+    movePill();
     try { localStorage.setItem('view', v); } catch (e) {}
     if (push && location.hash !== '#' + v) history.replaceState(null, '', v === 'now' ? location.pathname + location.search : '#' + v);
     if (v === 'tools') renderChart();
     if (v === 'now') renderMap();
     window.scrollTo(0, 0);
   }
+  // The highlight behind the selected tab slides from one tab to the next.
+  var tabPill = document.createElement('span'); tabPill.className = 'pill'; tabPill.setAttribute('aria-hidden', 'true');
+  document.querySelector('.views').insertBefore(tabPill, document.querySelector('.views').firstChild);
+  document.querySelector('.views').classList.add('has-pill');
+  function movePill() {
+    if (!tabPill) return;
+    var b = document.querySelector('.views [aria-selected="true"]'); if (!b || !b.offsetWidth) return;
+    tabPill.style.width = b.offsetWidth + 'px'; tabPill.style.transform = 'translateX(' + b.offsetLeft + 'px)';
+  }
+  window.addEventListener('resize', function () { tabPill.classList.remove('ready'); movePill(); setTimeout(function () { tabPill.classList.add('ready'); }, 50); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(movePill);
+  setTimeout(function () { movePill(); tabPill.classList.add('ready'); }, 60);
+  // The opening entrance runs once; after it the page settles and later updates don't animate.
+  document.querySelectorAll('.view').forEach(function (v) {
+    Array.prototype.forEach.call(v.querySelectorAll('.hello, .say, .big, .card'), function (el, i) { el.style.setProperty('--i', Math.min(i, 6) * 0.07 + 's'); });
+  });
+  setTimeout(function () { document.body.classList.remove('intro'); }, 1400);
   var tabsEls = Array.prototype.slice.call(document.querySelectorAll('.views [role=tab]'));
   tabsEls.forEach(function (b, i) {
     b.addEventListener('click', function () { showView(b.dataset.view, true); });
@@ -1384,6 +1438,7 @@
   function station(x, y, layout, c, icon, label, sub, small) {
     return '<div class="st ' + layout + (c ? ' ' + c : '') + '" style="left:' + x + 'px;top:' + y + 'px"><i class="b">' + IC[icon] + '</i><div><b class="l">' + esc(label) + '</b><span class="s">' + esc(sub) + '</span></div></div>';
   }
+  var mapDrawn = false;
   function renderMap() {
     var box = $('map'); if (!IC || !box || !box.offsetParent) return;
     var W = box.clientWidth || 340, narrow = W < 620;
@@ -1455,7 +1510,18 @@
       H = y2 + 72;
     }
     box.style.height = H + 'px';
+    if (box.classList.contains('drawing')) return; // let the opening line drawing finish before updating
     setHTML('map', '<svg viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true">' + paths + '</svg>' + html);
+    // Draw the lines once, when the first real report arrives (not over the "waiting" placeholder).
+    if (!mapDrawn && lastStatus && !stale) {
+      mapDrawn = true;
+      if (!window.matchMedia || !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        Array.prototype.forEach.call(box.querySelectorAll('svg path'), function (pth) { try { pth.style.setProperty('--len', Math.ceil(pth.getTotalLength()) + 1); } catch (e) {} });
+        Array.prototype.forEach.call(box.querySelectorAll('.st'), function (st, i) { st.style.setProperty('--d', (0.35 + i * 0.06).toFixed(2) + 's'); });
+        box.classList.add('drawing');
+        setTimeout(function () { box.classList.remove('drawing'); renderMap(); }, 1900);
+      }
+    }
     box.setAttribute('aria-label', 'Signal: ATEM ' + aSub + ', OBS backup ' + oSub + ', Restream ' + hubSub + ', ' + dests.map(function (d) { return d.name + ' ' + d.sub; }).join(', ') + ', HyperDeck ' + hdSub + ', OBS recording ' + obsRecSub + ', Spanish ' + spSub);
   }
   function lw() { return liveWindow(); }
