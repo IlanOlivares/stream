@@ -116,6 +116,9 @@
   .big-n small { font-size: 17px; font-weight: 500; color: var(--ink-2); letter-spacing: 0; margin-left: 8px; }
   .facts { display: flex; gap: 10px; }
   .fact { background: var(--soft); border-radius: 18px; padding: 10px 14px; min-width: 96px; }
+  .fact.rec b i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--rose); margin-right: 7px; vertical-align: 3px; animation: recblink 1.6s ease-in-out infinite; }
+  @keyframes recblink { 50% { opacity: .3; } } @media (prefers-reduced-motion: reduce) { .fact.rec b i { animation: none; } }
+  .fact.warn { background: var(--sun-soft); color: var(--sun-ink); } .fact.warn span { color: var(--sun-ink); }
   .fact b { display: block; font-size: 22px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; } .fact span { font-size: 12.5px; color: var(--ink-2); }
   .steps { display: flex; gap: 6px; margin-top: 18px; } .steps i { flex: 1; height: 10px; border-radius: 999px; background: var(--mint); } .steps i.n { background: var(--soft); } .steps i.w { background: var(--sun); }
   .sl { display: flex; justify-content: space-between; gap: 10px; margin-top: 8px; font-size: 13.5px; color: var(--ink-3); }
@@ -497,7 +500,7 @@
     if (s.obs_conn && s.obs_conn !== 'good') setTile('t-obs', 'bad', 'Not connected', 'Companion can\'t reach OBS');
     else setTile('t-obs', obsOn ? 'on' : (check ? 'bad' : ''), obsOn ? 'Live' : 'Off', obsOn ? s.obs_time + ', ' + (Math.round(s.kbps / 100) / 10) + ' Mbps' : (check ? 'Should be streaming' : 'Backup'));
     var recOn = s.obs_rec && s.obs_rec !== 'Stopped';
-    setTile('t-rec', recOn ? 'rec' : (check ? 'bad' : ''), recOn ? 'Rec' : 'Stopped', recOn ? s.obs_rec_time : (check ? 'Should be recording' : 'Not needed now'));
+    setTile('t-rec', recOn ? 'rec' : (check ? 'bad' : ''), recOn ? 'Rec' : 'Stopped', recOn ? s.obs_rec_time : (check ? 'Press Start Recording in OBS on the church Mac' : 'Not needed now'));
     var spOn = s.spanish && s.spanish !== 'Off-Air';
     if (s.sp_conn && s.sp_conn !== 'good') setTile('t-sp', check && spExpected ? 'bad' : '', check && spExpected ? 'Not connected' : 'Mac off', check && spExpected ? 'Companion can\'t reach the Spanish Mac' : 'Fine outside services');
     else setTile('t-sp', spOn ? 'on' : (check && spExpected ? 'bad' : ''), spOn ? 'Live' : 'Off', spOn ? s.spanish_time : (check && spExpected ? 'Should be streaming' : (live ? 'No Spanish this service' : 'Not needed now')));
@@ -946,7 +949,8 @@
       if (stale) problems.push('No Update from Companion for ' + ago(lastStatusTime).replace(' ago', '') + ' during a live service');
       Object.keys(NODE_NAMES).forEach(function (id) {
         var el = $(id); if (!el.classList.contains('bad')) return;
-        problems.push(NODE_NAMES[id] + ': ' + el.querySelector('.state').textContent.toLowerCase() + '. ' + el.querySelector('.sub').textContent);
+        if (id === 't-rec') problems.push('OBS isn\'t recording. Press Start Recording in OBS on the church Mac');
+        else problems.push(NODE_NAMES[id] + ': ' + el.querySelector('.state').textContent.toLowerCase() + '. ' + el.querySelector('.sub').textContent);
       });
     }
     // Restream: unreadable, or a needed destination not selected from 30 min before a service until it ends.
@@ -1309,7 +1313,9 @@
       else if (leftMin > 0) setHTML('left-n', Math.ceil(leftMin) + ' min<small>left, ends at ' + clock(Math.round(endMin)) + (eu && on ? ' (extended)' : '') + '</small>');
       else setHTML('left-n', (on ? 'Ending' : 'Ended') + '<small>' + (on ? 'stopping now' : '') + '</small>');
       var en = yt && yt.live && yt.viewers != null ? yt.viewers : null, es = yt && yt.es && yt.es.live && yt.es.viewers != null ? yt.es.viewers : null;
-      setHTML('facts', (en != null ? '<div class="fact"><b>' + en.toLocaleString('en-US') + '</b><span>watching</span></div>' : '') + (es != null ? '<div class="fact"><b>' + es.toLocaleString('en-US') + '</b><span>in Spanish</span></div>' : ''));
+      var rs0 = lastStatus && !stale ? (lastStatus.obs_rec && lastStatus.obs_rec !== 'Stopped' ? 'on' : 'off') : '';
+      var recChip = !on || !rs0 ? '' : rs0 === 'on' ? '<div class="fact rec"><b><i></i>' + esc(String(lastStatus.obs_rec_time || '').replace(/^00:/, '') || 'Rec') + '</b><span>OBS recording</span></div>' : '<div class="fact warn"><b>Off</b><span>OBS not recording</span></div>';
+      setHTML('facts', recChip + (en != null ? '<div class="fact"><b>' + en.toLocaleString('en-US') + '</b><span>watching</span></div>' : '') + (es != null ? '<div class="fact"><b>' + es.toLocaleString('en-US') + '</b><span>in Spanish</span></div>' : ''));
     } else {
       $('svc-live').hidden = true; $('svc-next').hidden = false;
       var nx = nextAfter(null), diff = nx.diffMin, wd = words(diff);
@@ -1358,6 +1364,7 @@
     post: '<svg viewBox="0 0 16 16"><rect x="3" y="2.5" width="10" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5.5 6h5M5.5 9h5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>',
     obs: '<svg viewBox="0 0 16 16"><rect x="1.5" y="3" width="13" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5.5 14.5h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="8" cy="7.5" r="1.8" fill="currentColor"/></svg>',
     rec: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="4" fill="currentColor"/></svg>',
+    hd: '<svg viewBox="0 0 16 16"><rect x="2" y="4" width="12" height="8" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5 10h3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="11" cy="9.6" r="1" fill="currentColor"/></svg>',
     es: '<svg viewBox="0 0 16 16"><text x="2.6" y="11.4" font-size="8.5" font-weight="800" font-family="system-ui,sans-serif" fill="currentColor">ES</text></svg>'
   };
   function destInfo(node) {
@@ -1392,8 +1399,11 @@
     if (useO) oC = 'on';
     var hubC = cls('t-hub'), hubSub = !rs ? 'Waiting' : hubC === 'bad' ? stateOf('t-hub') : hubC === 'on' ? (fd === 'backup' ? 'Receiving the backup' : 'Receiving') : (rs.ok ? rs.channels.filter(function (c) { return c.enabled; }).length + ' of ' + rs.channels.length + ' on' : 'Standby');
     var dests = Array.prototype.map.call(document.querySelectorAll('#rs-tiles .node'), destInfo);
-    var recC = cls('t-hd') === 'bad' || cls('t-rec') === 'bad' ? 'bad' : (cls('t-hd') === 'rec' || cls('t-rec') === 'rec' ? 'rec' : '');
-    var recSub = recC === 'rec' ? (lastStatus && lastStatus.hd_remaining ? 'HyperDeck, ' + hm(lastStatus.hd_remaining) + ' left' : 'Recording') : recC === 'bad' ? (cls('t-hd') === 'bad' ? 'HyperDeck: ' + stateOf('t-hd').toLowerCase() : 'OBS not recording') : (lastStatus && lastStatus.hd_remaining ? 'Ready, ' + hm(lastStatus.hd_remaining) + ' free' : 'Ready');
+    // Two recordings, shown separately: the HyperDeck (the master copy) and OBS (the file that becomes Saturday's replay).
+    var hdC = cls('t-hd'), hdLeft = lastStatus && lastStatus.hd_remaining ? hm(lastStatus.hd_remaining) : '';
+    var hdSub = hdC === 'rec' ? 'Recording' + (hdLeft ? ', ' + hdLeft + ' left' : '') : hdC === 'bad' ? stateOf('t-hd') : 'Ready' + (hdLeft ? ', ' + hdLeft + ' free' : '');
+    var obsRecC = cls('t-rec'), obsT = lastStatus && lastStatus.obs_rec_time ? String(lastStatus.obs_rec_time).replace(/^00:/, '') : '';
+    var obsRecSub = obsRecC === 'rec' ? 'Recording' + (obsT ? ', ' + obsT : '') : obsRecC === 'bad' ? 'Not recording' : 'Standby';
     var spC = cls('t-sp'), spm = /([\d,]+) watching/.exec(subOf('t-sp'));
     var spSub = spC === 'on' ? 'Live' + (spm ? ', ' + spm[1] + ' watching' : '') : spC === 'bad' ? stateOf('t-sp') : 'Off';
     var hubOn = hubC === 'on';
@@ -1415,9 +1425,10 @@
       dests.forEach(function (d, i) { html += station(x, yD(i), 'row', d.cls, d.icon, d.name, d.sub, true); });
       var yR = yD(N - 1) + 80;
       html += '<div class="mapsep" style="top:' + (yR - 40) + 'px"></div>';
-      html += station(x, yR, 'row', recC, 'rec', 'Recording', recSub, true);
-      html += station(x, yR + g, 'row', spC, 'es', 'Spanish', spSub, true);
-      H = yR + g + 30;
+      html += station(x, yR, 'row', hdC, 'hd', 'HyperDeck', hdSub);
+      html += station(x, yR + g, 'row', obsRecC, 'rec', 'OBS Recording', obsRecSub);
+      html += station(x, yR + 2 * g, 'row', spC, 'es', 'Spanish', spSub);
+      H = yR + 2 * g + 30;
     } else {
       var gap = 58, top = 26, y0 = top + (N - 1) * gap / 2, ySep = 62, yA2 = y0 - ySep, yO2 = y0 + ySep;
       var y2 = Math.max(top + (N - 1) * gap + 70, yO2 + 112);
@@ -1432,8 +1443,9 @@
       html += station(srcX, yA2, 'col', aC, 'cam', 'ATEM', aSub);
       html += station(srcX, yO2, 'col', oC, 'obs', 'OBS Backup', oSub);
       html += station(hubX, y0, 'col', hubOn ? 'on pulse' : hubC, 'rs', 'Restream', hubSub);
-      html += station(srcX, y2, 'col', recC, 'rec', 'Recording', recSub);
-      html += station(hubX, y2, 'col', spC, 'es', 'Spanish', spSub);
+      html += station(srcX, y2, 'col', hdC, 'hd', 'HyperDeck', hdSub);
+      html += station(hubX, y2, 'col', obsRecC, 'rec', 'OBS Recording', obsRecSub);
+      html += station(destX, y2, 'col', spC, 'es', 'Spanish', spSub);
       var notes = [];
       var f = rs && rs.feed, log = f && f.log ? f.log.filter(function (e) { return e.date === denverDateStr(0); }) : [];
       if (on && log.length) notes.push(['Viewers saw ' + (log.some(function (e) { return e.to === 'backup'; }) ? 'the OBS backup for a while' : 'the ATEM'), log.some(function (e) { return e.to === 'backup'; }) ? 'Details are in Tools.' : 'the whole service so far.']);
@@ -1444,7 +1456,7 @@
     }
     box.style.height = H + 'px';
     setHTML('map', '<svg viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true">' + paths + '</svg>' + html);
-    box.setAttribute('aria-label', 'Signal: ATEM ' + aSub + ', OBS backup ' + oSub + ', Restream ' + hubSub + ', ' + dests.map(function (d) { return d.name + ' ' + d.sub; }).join(', ') + ', recording ' + recSub + ', Spanish ' + spSub);
+    box.setAttribute('aria-label', 'Signal: ATEM ' + aSub + ', OBS backup ' + oSub + ', Restream ' + hubSub + ', ' + dests.map(function (d) { return d.name + ' ' + d.sub; }).join(', ') + ', HyperDeck ' + hdSub + ', OBS recording ' + obsRecSub + ', Spanish ' + spSub);
   }
   function lw() { return liveWindow(); }
   function hm(t) { var p = String(t).split(':').map(Number); return p.length === 3 && !p.some(isNaN) ? (p[0] ? p[0] + 'h ' : '') + p[1] + 'm' : t; }
