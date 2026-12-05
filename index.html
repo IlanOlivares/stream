@@ -275,7 +275,9 @@
     .map.drawing .st { animation: fadein .45s ease both; animation-delay: var(--d, .4s); }
     .views .pill.ready { transition: transform .38s cubic-bezier(.2, .75, .25, 1), width .38s cubic-bezier(.2, .75, .25, 1); }
     .views button.popped svg { animation: pop .34s ease; }
-    .fact { animation: fadein .4s ease both; }
+    @keyframes fadeup { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+    #needs > li, #upnext-list > *, #week > li, #hist-list > *, #feed > li, #facts > * { animation: fadeup .45s cubic-bezier(.2, .75, .25, 1) backwards; animation-delay: var(--j, 0s); }
+    #needs > li.seen, #upnext-list > .seen, #week > li.seen, #hist-list > .seen, #feed > li.seen, #facts > .seen { animation: none; }
   }
 </style>
 </head>
@@ -804,6 +806,7 @@
       var mm = document.createElement('div'); mm.className = 'msg'; mm.textContent = x.message;
       li.append(t, mm); ul.appendChild(li);
     });
+    if (FADE) fadeNew(ul, 'text');
   }
 
   var ARROW = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11 11 5M6 5h5v5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -1201,7 +1204,19 @@
 
   // ===================== Views (Dec 2026 redesign) =====================
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
-  function setHTML(id, html) { var el = $(id); if (el.innerHTML !== html) el.innerHTML = html; }
+  function setHTML(id, html) { var el = $(id); if (el.innerHTML !== html) { el.innerHTML = html; if (FADE && FADE[id]) fadeNew(el, FADE[id]); } }
+  // Lists that fill in as information arrives (Needs You, Up Next, the week, alerts, recent services, the Now card's
+  // figures): items fade in when they first appear. Items already shown don't animate again when the list redraws.
+  var FADE = { needs: 'text', 'upnext-list': 'text', week: 'text', 'hist-list': 'text', feed: 'text', facts: 'label' };
+  var seenItems = {};
+  function fadeNew(el, mode) {
+    var seen = seenItems[el.id] || (seenItems[el.id] = {}), fresh = 0, first = !Object.keys(seen).length && document.body.classList.contains('intro');
+    Array.prototype.forEach.call(el.children, function (c) {
+      var k = mode === 'label' && c.lastElementChild ? c.lastElementChild.textContent : c.textContent;
+      if (seen[k]) c.classList.add('seen');
+      else { c.style.setProperty('--j', ((first ? 0.35 : 0) + Math.min(fresh++, 8) * 0.05).toFixed(2) + 's'); seen[k] = 1; }
+    });
+  }
   function cls(id) { var c = $(id).classList; return c.contains('bad') ? 'bad' : c.contains('rec') ? 'rec' : c.contains('on') ? 'on' : ''; }
   function stateOf(id) { return $(id).querySelector('.state').textContent; }
   function subOf(id) { return $(id).querySelector('.sub').textContent; }
