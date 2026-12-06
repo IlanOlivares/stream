@@ -119,10 +119,11 @@
   .row2 { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-top: 18px; flex-wrap: wrap; }
   .big-n { font-weight: 650; font-size: 54px; letter-spacing: -.04em; line-height: 1; font-variant-numeric: tabular-nums; }
   .big-n small { font-size: 17px; font-weight: 500; color: var(--ink-2); letter-spacing: 0; margin-left: 8px; }
-  .facts { display: flex; gap: 10px; }
+  .facts { display: flex; flex-wrap: wrap; gap: 10px; }
   .fact { background: var(--soft); border-radius: 18px; padding: 10px 14px; min-width: 96px; }
   .fact.rec b i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--rose); margin-right: 7px; vertical-align: 3px; animation: recblink 1.6s ease-in-out infinite; }
   @keyframes recblink { 50% { opacity: .3; } } @media (prefers-reduced-motion: reduce) { .fact.rec b i { animation: none; } }
+  .fact.ext { background: var(--rose); color: #fff; } .fact.ext span { color: rgba(255,255,255,.85); }
   .fact.warn { background: var(--sun-soft); color: var(--sun-ink); } .fact.warn span { color: var(--sun-ink); }
   .fact b { display: block; font-size: 22px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; } .fact span { font-size: 12.5px; color: var(--ink-2); }
   .steps { display: flex; gap: 6px; margin-top: 18px; } .steps i { flex: 1; height: 10px; border-radius: 999px; background: var(--mint); } .steps i.n { background: var(--soft); } .steps i.w { background: var(--sun); }
@@ -512,11 +513,20 @@
     var ext = extendedUntil() ? 90 : 5;
     return SERVICES.find(function (s) { return s.day === n.day && m >= s.start - 10 && m < s.end + ext && occurs(s, 0); }) || null;
   }
-  // Companion's Extend button: end_until is the new end (unix seconds) once the scheduled end has passed.
+  // Companion's Extend button: before the scheduled end, extend_min holds the minutes added; once the scheduled end
+  // has passed, end_until is the new end (unix seconds). Either way this returns the new end, or 0 when not extended.
   function extendedUntil() {
-    var e = lastStatus && Number(lastStatus.end_until);
-    return e && e > Date.now() / 1000 - 300 ? e : 0;
+    if (!lastStatus) return 0;
+    var e = Number(lastStatus.end_until);
+    if (e && e > Date.now() / 1000 - 300) return e;
+    var x = Number(lastStatus.extend_min), n = nowDenver(), m = n.sec / 60;
+    if (!x || String(lastStatus.live) !== '1') return 0;
+    var s = SERVICES.filter(function (v) { return v.day === n.day && occurs(v, 0) && m >= v.start - 10 && m < v.end + x; })
+      .sort(function (a, b) { return b.start - a.start; })[0];
+    return s ? Math.round(Date.now() / 1000 - n.sec + (s.end + x) * 60) : 0;
   }
+  // Minutes added past the scheduled end of service s (0 when not extended).
+  function extraMin(s, eu) { var n = nowDenver(); return eu ? Math.max(0, Math.round((eu - (Date.now() / 1000 - n.sec)) / 60 - s.end)) : 0; }
   function prepFor(s, daysAway) {
     if (!prep) return null;
     var date = denverDateStr(daysAway);
@@ -777,8 +787,8 @@
       if (win.ktsm) sub.append(tag(live ? 'KTSM Live' : 'KTSM'));
       if (!title && !sub.childNodes.length) sub.append('Not set');
       if (m < win.start) { text('h-clock', dur(win.start * 60 - n.sec)); text('h-cap', 'Starts in'); }
-      else if (m < win.end) { text('h-clock', dur(win.end * 60 - n.sec)); text('h-cap', 'Time left, ends at ' + clock(win.end)); }
-      else if (extendedUntil() && live) { var eu = extendedUntil(); text('h-clock', dur(eu - Date.now() / 1000)); text('h-cap', 'Extended, ends at ' + fmtTs(eu)); }
+      else if (m < win.end && !(extendedUntil() && live)) { text('h-clock', dur(win.end * 60 - n.sec)); text('h-cap', 'Time left, ends at ' + clock(win.end)); }
+      else if (extendedUntil() && live) { var eu = extendedUntil(); text('h-clock', dur(eu - Date.now() / 1000)); text('h-cap', 'Extended +' + extraMin(win, eu) + ' min, ends at ' + fmtTs(eu)); }
       else { text('h-clock', dur(n.sec - win.end * 60)); text('h-cap', live ? 'Stopping now' : 'Ended'); }
       var nx = nextAfter(win), ns = nx.daysAway * 86400 + nx.s.start * 60 - n.sec; if (ns < 0) ns += 7 * 86400;
       setThen('Next', nx, 'in ' + countdown(ns));
@@ -1480,12 +1490,14 @@
       setHTML('prog-l', marks.filter(crowd).map(function (k) { return '<span style="left:' + pct(k[0]).toFixed(1) + '%">' + clock(Math.round(k[0])).replace(/ (am|pm)$/, '') + ' ' + k[1] + '</span>'; }).join(''));
       var leftMin = endMin - m;
       if (m < svc.start) { var w = words(svc.start - m); setHTML('left-n', w[0] + ' ' + (w[1] === 'minute' || w[1] === 'minutes' ? 'min' : w[1]) + '<small>until it starts</small>'); }
-      else if (leftMin > 0) setHTML('left-n', Math.ceil(leftMin) + ' min<small>left, ends at ' + clock(Math.round(endMin)) + (eu && on ? ' (extended)' : '') + '</small>');
+      else if (leftMin > 0) setHTML('left-n', Math.ceil(leftMin) + ' min<small>left, ends at ' + clock(Math.round(endMin)) + '</small>');
       else setHTML('left-n', (on ? 'Ending' : 'Ended') + '<small>' + (on ? 'stopping now' : '') + '</small>');
       var en = yt && yt.live && yt.viewers != null ? yt.viewers : null, es = yt && yt.es && yt.es.live && yt.es.viewers != null ? yt.es.viewers : null;
       var rs0 = lastStatus && !stale ? (lastStatus.obs_rec && lastStatus.obs_rec !== 'Stopped' ? 'on' : 'off') : '';
       var recChip = !on || !rs0 ? '' : rs0 === 'on' ? '<div class="fact rec"><b><i></i>' + esc(String(lastStatus.obs_rec_time || '').replace(/^00:/, '') || 'Rec') + '</b><span>OBS recording</span></div>' : '<div class="fact warn"><b>Off</b><span>OBS not recording</span></div>';
-      setHTML('facts', recChip + (en != null ? '<div class="fact"><b>' + en.toLocaleString('en-US') + '</b><span>watching</span></div>' : '') + (es != null ? '<div class="fact"><b>' + es.toLocaleString('en-US') + '</b><span>in Spanish</span></div>' : ''));
+      var xm = eu && on ? extraMin(svc, eu) : 0;
+      var extChip = xm ? '<div class="fact ext"><b>+' + xm + ' min</b><span>Extended to ' + esc(clock(Math.round(endMin))) + '</span></div>' : '';
+      setHTML('facts', recChip + extChip + (en != null ? '<div class="fact"><b>' + en.toLocaleString('en-US') + '</b><span>watching</span></div>' : '') + (es != null ? '<div class="fact"><b>' + es.toLocaleString('en-US') + '</b><span>in Spanish</span></div>' : ''));
     } else {
       $('svc-live').hidden = true; $('svc-next').hidden = false;
       var nx = nextAfter(null), diff = nx.diffMin, wd = words(diff);
