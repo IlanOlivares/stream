@@ -39,9 +39,9 @@ Runs every minute. It watches, alerts and turns Restream destinations off. It ne
   (its triggers may not match `schedule.json`).
 - **Good to go:** when the hourly setup records the last step for a service day, the worker runs the full check and
   sends "✅ … is set up and good to go" (or ⚠️ with what's still missing), once per submission.
-- **Day-before check:** 8:00 pm the night before each service day (noon on a replay-only Saturday): Subsplash
+- **Day-before check:** 8:30 pm the night before each service day (after the 8:00 pm automatic setup) (noon on a replay-only Saturday): Subsplash
   marked done in prep.json, both permanent links (followed through their share links), Restream title and
-  destinations, the Spanish YouTube event (Auto-start/Auto-stop). Silent when all is well (the setup run already confirmed); ⚠️ if something is missing, rechecked at noon on the day.
+  destinations, the Spanish YouTube event (Auto-start/Auto-stop). Silent when all is well (the setup run already confirmed); ⚠️ if something is missing, rechecked on the day before its first service (7:00 am when that is before 12:30, otherwise noon), unless a later setup run already confirmed it. While an extended service is pending, only its own turn-off sends the "is over" ✅.
 - **Spanish YouTube event:** noon the day before each service with Spanish, creates the broadcast on Abundant
   Español if missing (title from prep.json, Auto-start and Auto-stop on, same reusable stream key as last time).
 - **Archives:** 15 minutes after the day's last service, unlists that day's earlier live recordings on the English

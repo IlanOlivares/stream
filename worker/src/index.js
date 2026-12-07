@@ -564,6 +564,9 @@ async function destCheckRun(env, ts, now, check) {
   let extra = '';
   if (!problems.length) return 'ok';
   if (check.remove) {
+    // An extension is already pending for this turn-off: checkDeferred does it (and sends the one ✅) once the stream stops.
+    const pend = JSON.parse(await env.STATE.get('deferred_off') || 'null');
+    if (pend && pend.label === check.label && pend.date === denverDate(ts)) return 'deferred (service extended)';
     // Service extended with Companion's Extend button (still live past its end): hand the turn-off to
     // checkDeferred, which runs it once the stream has stopped.
     const latest = await latestStatus();
@@ -1023,6 +1026,8 @@ async function announceReady(env, subs, date, updated) {
   sub.okSent = sub.sid; await env.STATE.put('prep_sub', JSON.stringify(subs));
   const r = await setupCheck(env, date).catch(() => null);
   if (!r) return;
+  // Recorded like the day-before check's result, so a re-check doesn't fire on an earlier warning this has cleared.
+  if (r.ok) await env.STATE.put('setup_' + date, JSON.stringify(r), { expirationTtl: 3 * 86400 });
   const today = denverDate(Date.now());
   const when = date === today ? 'today' : date === S.addDays(today, 1) ? 'tomorrow' : new Date(date + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'short', day: 'numeric' });
   if (r.ok) await notify(`✅ ${r.label} ${when} is ${updated ? 'updated and still' : 'set up and'} good to go: ${sub.title}. ${r.items.map(i => i.text).join('; ')}.`, 'setup,ok');
@@ -1556,12 +1561,18 @@ async function checkSetup(env, ts) {
   let date, retry = false;
   // A day with only a replay (Saturday) has its own checks (checkReplay).
   const replayOnly = d => { const l = S.servicesOn(SCHED || S.FALLBACK, d); return l.length > 0 && l.every(x => x.replay); };
+  // Day-before check at 8:30 pm (after the 8:00 pm automatic setup has had time to finish). If it found something
+  // missing, the day is checked again before its first service: 7:00 am when that service is before 12:30, else noon.
   let at;
-  if (now.min >= 20 * 60 && now.min <= 20 * 60 + 20) { at = 20 * 60; date = S.addDays(today, 1); }
-  else if (now.min >= 12 * 60 && now.min <= 12 * 60 + 20) { at = 12 * 60; date = today; retry = true; }
+  if (now.min >= 20 * 60 + 30 && now.min <= 20 * 60 + 50) { at = 20 * 60 + 30; date = S.addDays(today, 1); }
+  else if (now.min >= recheckAt(today) && now.min <= recheckAt(today) + 20) { at = recheckAt(today); date = today; retry = true; }
   else return 'nothing due';
   if (replayOnly(date)) return 'replay day: see checkReplay';
   return dueOnce(env, 'setup_' + date + '_' + at, now.min, at, 20, () => setupRun(env, date, today, retry));
+}
+function recheckAt(date) {
+  const first = S.servicesOn(SCHED || S.FALLBACK, date).filter(x => !x.replay).sort((a, b) => a.start - b.start)[0];
+  return first && first.start < 12 * 60 + 30 ? 7 * 60 : 12 * 60;
 }
 async function setupRun(env, date, today, retry) {
   if (retry) { const prev = JSON.parse(await env.STATE.get('setup_' + date) || 'null'); if (!prev || prev.ok) return 'no retry needed'; }
@@ -1571,7 +1582,7 @@ async function setupRun(env, date, today, retry) {
   const dayName = date === today ? 'today' : 'tomorrow';
   // All good at 8 pm is silent (the setup run already said so); a noon re-check that clears an earlier ⚠️ says so.
   if (r.ok) { if (retry) await notify(`✅ ${r.label} today is good to go now: ${r.items.map(i => i.text).join('; ')}.`, 'setup,ok'); }
-  else await notify(`⚠️ ${r.label} ${dayName}: setup isn't finished.\n` + r.items.filter(i => i.ok === false).map(i => '• ' + i.text).join('\n') + (date === today ? '' : '\nI\'ll check again at noon tomorrow.'), 'setup,warning');
+  else await notify(`⚠️ ${r.label} ${dayName}: setup isn't finished.\n` + r.items.filter(i => i.ok === false).map(i => '• ' + i.text).join('\n') + (date === today ? '' : `\nI'll check again at ${recheckAt(date) === 7 * 60 ? '7:00 am' : 'noon'} tomorrow.`), 'setup,warning');
   return r.ok ? 'ok' : 'missing';
 }
 

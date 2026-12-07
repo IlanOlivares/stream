@@ -17,6 +17,7 @@ globalThis.fetch = async (url, opts = {}) => {
     const l = typeof list === 'function' ? list() : list;
     return res(l.map(m => JSON.stringify({ event: 'message', id: 'x' + m.time, time: m.time, message: m.message, tags: m.tags || [] })).join('\n'));
   }
+  if (opts.method === 'DELETE' && url.includes('/destinations/')) { const id = url.split('/').pop(); (world.upcoming || []).forEach(e => { e.destinations = (e.destinations || []).filter(d => d.id !== id); }); return new Response(null, { status: 204 }); }
   if (url.includes('api.restream.io/v2/user/events/upcoming')) { if (world.rsFail) return res({}, 500); return res(world.upcoming || []); }
   if (url.includes('api.restream.io/v2/user/events/in-progress')) { if (world.rsFail) return res({}, 500); return res([]); }
   if (url.includes('api.restream.io/v2/user/channel/all')) return res(world.channels || []);
@@ -103,4 +104,27 @@ let fails = 0; const ok = (name, cond, extra) => { if (!cond) fails++; console.l
   const env2 = mkEnv(); sent = []; world.upcoming = ev([1, 3]);
   for (const m of ['18:30', '18:31', '18:32', '18:33', '18:34']) { at(`2026-12-04T${m}:10-07:00`); await run(env2, `2026-12-04T${m}:00-07:00`); }
   ok('destinations: one ⏰ when Facebook is off', sent.length === 1 && sent[0].includes('Facebook is off'), sent); }
+// 7. Setup re-check: Sunday's first service is before 12:30, so the re-check is at 7:00 am, never at noon after services.
+{ const env = mkEnv(); sent = []; world = { topics: { status: fresh(3000), alerts: [] }, upcoming: [] };
+  env.STATE.m.set('setup_2026-12-06', JSON.stringify({ ok: false, items: [] }));
+  for (const m of ['12:00', '12:01', '12:20']) { at(`2026-12-06T${m}:10-07:00`); await run(env, `2026-12-06T${m}:00-07:00`); }
+  ok('setup: no noon re-check on Sunday', !sent.some(m => /setup|good to go/.test(m)), sent);
+  sent = []; at('2026-12-06T07:00:10-07:00'); await run(env, '2026-12-06T07:00:00-07:00');
+  ok('setup: Sunday re-check runs at 7:00 am', sent.filter(m => /setup isn't finished|good to go/.test(m)).length === 1, sent);
+  const env2 = mkEnv(); sent = []; env2.STATE.m.set('setup_2026-12-06', JSON.stringify({ ok: true, items: [] }));
+  at('2026-12-06T07:00:10-07:00'); await run(env2, '2026-12-06T07:00:00-07:00');
+  ok('setup: no re-check once a check passed', !sent.some(m => /setup|good to go/.test(m)), sent); }
+// 8. Day-before check at 8:30 pm, not 8:00 pm; its warning names the 7:00 am re-check for a Sunday.
+{ const env = mkEnv(); sent = []; world = { topics: { status: fresh(3000), alerts: [] }, upcoming: [] };
+  for (const m of ['20:00', '20:10', '20:29']) { at(`2026-12-05T${m}:10-07:00`); await run(env, `2026-12-05T${m}:00-07:00`); }
+  ok('setup: nothing at 8:00 pm', !sent.some(m => /setup/.test(m)), sent);
+  for (const m of ['20:30', '20:31']) { at(`2026-12-05T${m}:10-07:00`); await run(env, `2026-12-05T${m}:00-07:00`); }
+  ok('setup: one day-before check at 8:30 pm', sent.filter(m => /setup isn't finished/.test(m)).length === 1 && sent.some(m => m.includes('7:00 am tomorrow')), sent); }
+// 9. Extended Sunday: one "is over" when the stream stops, not two.
+{ const chans = [{ id: 1, displayName: 'Abundant Church', streamingPlatformId: 5 }, { id: 2, displayName: 'Abundant Church', streamingPlatformId: 37 }, { id: 3, displayName: 'Subsplash Live', streamingPlatformId: 1 }, { id: 4, displayName: 'KTSM', streamingPlatformId: 1 }];
+  const env = mkEnv(); sent = []; let live = '1';
+  world = { topics: { status: () => [{ time: Math.floor(Date.now() / 1000) - 20, message: JSON.stringify({ live, t: String(Math.floor(Date.now() / 1000) - 20), comp_up: '3000', extend_min: '10' }) }], alerts: [] }, channels: chans, upcoming: [{ id: 'rtmp', title: 't', destinations: [1, 2, 3].map(i => ({ id: 'd' + i, channelId: i })) }] };
+  at('2026-12-06T14:10:10-07:00'); await run(env, '2026-12-06T14:10:00-07:00');
+  live = '0'; for (const m of ['14:11', '14:12', '14:13']) { at(`2026-12-06T${m}:10-07:00`); await run(env, `2026-12-06T${m}:00-07:00`); }
+  ok('extended: a single "is over"', sent.filter(m => m.includes('is over')).length === 1, sent); }
 Date.now = RD; console.log(fails ? fails + ' FAILED' : 'all passed'); process.exit(fails ? 1 : 0);
