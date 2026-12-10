@@ -168,6 +168,30 @@
   .player iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
   .player .empty { position: absolute; inset: 0; display: grid; place-items: center; color: #b49c96; font-size: 15px; padding: 16px; text-align: center; }
   .wside { display: flex; flex-direction: column; gap: 14px; }
+  .watch { grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr); align-items: stretch; }
+  .watch:has(> .chat[hidden]) { grid-template-columns: minmax(0, 620px) 1fr; }
+  .wmain { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+  .wbar { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 28px; }
+  .hls { display: flex; flex-wrap: wrap; gap: 10px 28px; }
+  .chat { display: flex; flex-direction: column; min-height: 380px; background: var(--soft); border-radius: 22px; overflow: hidden; }
+  .chat-h { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 18px 20px 10px; }
+  .chat-h h3 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.01em; }
+  .chat-n { font-size: 13px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .chat-l { flex: 1 1 0; min-height: 0; list-style: none; margin: 0; padding: 4px 20px 12px; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 14px;
+    mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 10px), transparent 100%); }
+  .chat-l li { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 11px; align-items: start; }
+  .chat-l .av { position: relative; width: 32px; height: 32px; border-radius: 50%; background: var(--card); color: var(--ink-2); display: flex; align-items: center; justify-content: center; font-size: 13.5px; font-weight: 700; line-height: 1; }
+  .chat-l .pf { position: absolute; right: -3px; bottom: -3px; width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: var(--ink-2); box-shadow: 0 0 0 2px var(--soft); }
+  .chat-l .pf.yt { background: var(--rose); } .chat-l .pf svg { width: 10px; height: 10px; }
+  .chat-l .top { display: flex; align-items: baseline; gap: 8px; font-size: 13.5px; }
+  .chat-l .who { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chat-l .tm { margin-left: auto; color: var(--ink-3); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .chat-l .tx { font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; margin-top: 2px; }
+  .chat-e { flex: 1; display: grid; place-items: center; text-align: center; padding: 0 28px; color: var(--ink-3); font-size: 14px; } .chat-e:empty { display: none; }
+  .chat-go { margin: 0 14px 14px; height: 44px; border-radius: 14px; background: var(--card); color: var(--ink); font-weight: 600; font-size: 14.5px; text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 7px; }
+  .chat-go svg { width: 14px; height: 14px; color: var(--ink-3); } .chat-go:hover { color: var(--rose); }
+  @media (prefers-reduced-motion: no-preference) { .chat-l li.new { animation: chatin .4s cubic-bezier(.2, .75, .25, 1) both; } @keyframes chatin { from { opacity: 0; transform: translateY(6px); } } }
+  @media (max-width: 820px) { .chat { height: 460px; min-height: 0; } }
   .seg { display: inline-flex; padding: 4px; border-radius: 999px; background: var(--soft); gap: 2px; align-self: flex-start; }
   .seg button { border: 0; background: transparent; color: var(--ink-2); font-weight: 600; font-size: 14px; height: 32px; padding: 0 14px; border-radius: 999px; cursor: pointer; }
   .seg button[aria-pressed="true"] { background: var(--card); color: var(--ink); }
@@ -356,15 +380,25 @@
       <section class="card full" id="s-watch" aria-label="Preview" hidden>
         <h2>Preview</h2>
         <div class="watch">
-          <div class="player" id="player"><div class="empty" id="player-empty">The preview appears while the stream is live on YouTube.</div></div>
-          <div class="wside">
-            <div class="seg" role="group" aria-label="Which stream to preview">
-              <button type="button" data-w="en" aria-pressed="true">English</button>
-              <button type="button" data-w="es" aria-pressed="false">Spanish</button>
-              <button type="button" data-w="off" aria-pressed="false">Off</button>
+          <div class="wmain">
+            <div class="player" id="player"><div class="empty" id="player-empty">The preview appears while the stream is live on YouTube.</div></div>
+            <div class="wbar">
+              <div class="seg" role="group" aria-label="Which stream to preview">
+                <button type="button" data-w="en" aria-pressed="true">English</button>
+                <button type="button" data-w="es" aria-pressed="false">Spanish</button>
+                <button type="button" data-w="off" aria-pressed="false">Off</button>
+              </div>
+              <div class="hls">
+              <div class="hl"><b><i id="yh-en-dot"></i>English on YouTube</b><span id="yh-en">—</span></div>
+              <div class="hl" id="yh-es-row"><b><i id="yh-es-dot"></i>Spanish on YouTube</b><span id="yh-es">—</span></div>
+              </div>
             </div>
-            <div class="hl"><b><i id="yh-en-dot"></i>English on YouTube</b><span id="yh-en">—</span></div>
-            <div class="hl" id="yh-es-row"><b><i id="yh-es-dot"></i>Spanish on YouTube</b><span id="yh-es">—</span></div>
+          </div>
+          <div class="chat" id="chat" hidden>
+            <div class="chat-h"><h3>Live Chat</h3><span class="chat-n" id="chat-n"></span></div>
+            <ol class="chat-l" id="chat-l" aria-live="polite" aria-label="Live chat from YouTube and Facebook"></ol>
+            <div class="chat-e" id="chat-e">Comments from YouTube and Facebook will appear here.</div>
+            <a class="chat-go" href="https://chat.restream.io/chat" target="_blank" rel="noopener">Reply in Restream<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5h6.5V10M12.2 3.8 4 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
           </div>
         </div>
       </section>
@@ -1194,9 +1228,42 @@
     else out = 'Off Air';
     text(id, out); dot.className = cls;
   }
+  // Live chat: YouTube and Facebook comments through Restream Chat, read by the worker (the embed link stays private).
+  var chatSeen = {}, chatOn = false;
+  function loadChat() {
+    var on = !!(inServiceWindow() || (yt && yt.live));
+    if (on !== chatOn) { chatOn = on; $('chat').hidden = !on; if (!on) { $('chat-l').textContent = ''; chatSeen = {}; } }
+    if (!on || document.hidden) return;
+    fetch(WORKER + '/chat', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(renderChat).catch(function () {});
+  }
+  function renderChat(j) {
+    var list = $('chat-l'), e = $('chat-e');
+    if (!j || !j.ok) { if (!list.children.length) e.textContent = j && j.needsPermission ? 'The chat needs Restream\u2019s chat permission.' : 'Can\u2019t read the chat right now.'; return; }
+    var stick = list.scrollHeight - list.scrollTop - list.clientHeight < 48, first = !list.children.length;
+    (j.messages || []).forEach(function (m) {
+      var k = m.t + '|' + m.author + '|' + m.text; if (chatSeen[k]) return; chatSeen[k] = 1;
+      var li = document.createElement('li'); if (!first) li.className = 'new';
+      var p = /youtube/i.test(m.platform) ? 'yt' : /facebook/i.test(m.platform) ? 'fb' : '';
+      var name = m.author || 'Viewer', av = document.createElement('span'); av.className = 'av'; av.setAttribute('aria-hidden', 'true');
+      av.textContent = (name.match(/[A-Za-z\u00C0-\u024F0-9]/) || ['·'])[0].toUpperCase();
+      if (p) { var pf = document.createElement('i'); pf.className = 'pf ' + p; pf.innerHTML = IC[p]; av.appendChild(pf); }
+      var body = document.createElement('div'), top = document.createElement('div'); top.className = 'top';
+      var who = document.createElement('span'); who.className = 'who'; who.textContent = name;
+      var tm = document.createElement('span'); tm.className = 'tm'; tm.textContent = m.t ? fmtTs(m.t) : '';
+      var sr = document.createElement('span'); sr.className = 'sr'; sr.textContent = p ? (p === 'yt' ? ' on YouTube' : ' on Facebook') : '';
+      who.appendChild(sr); top.appendChild(who); top.appendChild(tm);
+      var tx = document.createElement('div'); tx.className = 'tx'; tx.textContent = m.text;
+      body.appendChild(top); body.appendChild(tx); li.appendChild(av); li.appendChild(body); list.appendChild(li);
+    });
+    while (list.children.length > 150) list.removeChild(list.firstChild);
+    e.textContent = list.children.length ? '' : 'No comments yet. They\u2019ll appear here as people write in.';
+    var n = list.children.length; text('chat-n', n ? n + (n === 1 ? ' comment' : ' comments') : '');
+    if (stick || first) list.scrollTop = list.scrollHeight;
+  }
+  setInterval(loadChat, 10000); document.addEventListener('visibilitychange', loadChat);
   function renderWatch() {
     var win = inServiceWindow(), en = yt && yt.live ? yt : null, es = yt && yt.es && yt.es.live ? yt.es : null;
-    var panel = $('s-watch'); panel.hidden = !(win || en || es);
+    var panel = $('s-watch'); panel.hidden = !(win || en || es); loadChat();
     if (panel.hidden) { if (watchShown) { $('player').querySelectorAll('iframe').forEach(function (f) { f.remove(); }); watchShown = null; } return; }
     $('yh-es-row').hidden = !(es || (win && win.spanish && !win.replay));
     healthLine('yh-en', yt); healthLine('yh-es', yt && yt.es);

@@ -216,6 +216,52 @@ async function restreamRoute(req, env, path) {
   return html('<h2>Not found</h2>', 404);
 }
 
+// ---------- Live chat (YouTube + Facebook through Restream Chat) for the dashboard ----------
+// The dashboard asks GET /chat about every 10 s during a service. The worker reads the stream's chat history from
+// Restream (needs the chat.read permission) and returns only author, platform, text and time: Restream's sensitive
+// embed link never leaves Restream. Cached 8 s so several open dashboards make one Restream call.
+// ?last=1 reads the most recent finished stream instead (for testing outside services).
+async function chatRoute(req, env, ctx) {
+  const last = new URL(req.url).searchParams.get('last') === '1';
+  const cors = { 'access-control-allow-origin': '*', 'content-type': 'application/json', 'cache-control': 'public, max-age=8' };
+  const cache = caches.default, key = new Request(new URL('/chat' + (last ? '?last=1' : ''), req.url).toString());
+  const hit = await cache.match(key); if (hit) return hit;
+  let body;
+  try { body = await readChat(env, last); } catch (e) { body = { ok: false, error: String(e.message || e).slice(0, 200) }; }
+  body.t = Math.floor(Date.now() / 1000);
+  const res = new Response(JSON.stringify(body), { headers: cors });
+  ctx.waitUntil(cache.put(key, res.clone()));
+  return res;
+}
+async function readChat(env, last) {
+  let ev = null;
+  if (last) {
+    for (const p of ['/v2/user/events/history?page=1&limit=5', '/v2/user/events/history']) {
+      const r = await rsGet(env, p).catch(() => null);
+      const list = r && r.status === 200 ? (Array.isArray(r.body) ? r.body : (r.body && (r.body.items || r.body.data || r.body.events)) || []) : [];
+      if (list.length) { ev = list[0]; break; }
+    }
+    if (!ev) return { ok: false, error: 'no finished stream found' };
+  } else {
+    const r = await rsGet(env, '/v2/user/events/in-progress');
+    if (r.status !== 200 || !Array.isArray(r.body)) throw new Error('Restream events HTTP ' + r.status);
+    ev = r.body.find(e => e.isInstant) || r.body[0];
+    if (!ev) return { ok: true, live: false, messages: [] };
+  }
+  const start = last ? 0 : Math.floor(Date.now() / 1000) - 3 * 3600;
+  let path = '/v2/user/events/' + ev.id + '/chat/history?pageSize=1000&timestamp=' + start, out = [];
+  for (let i = 0; i < 4 && path; i++) {
+    const r = await rsGet(env, path);
+    if (r.status === 401 || r.status === 403) return { ok: false, needsPermission: true, error: 'Restream said ' + r.status + ' (chat permission missing)' };
+    if (r.status !== 200 || !r.body) throw new Error('Restream chat HTTP ' + r.status);
+    out = out.concat(r.body.messages || []);
+    path = r.body.nextPageToken ? '/v2/user/events/' + ev.id + '/chat/history?pageSize=1000&pageToken=' + encodeURIComponent(r.body.nextPageToken) : null;
+  }
+  const messages = out.filter(m => m && m.text).slice(-150).map(m => ({ t: Math.floor(Date.parse(m.timestamp) / 1000) || 0,
+    platform: String(m.platform || ''), author: String(m.author || '').slice(0, 80), text: String(m.text).slice(0, 500) }));
+  return { ok: true, live: !last, title: ev.title || '', messages };
+}
+
 // ---------- Restream destination status ----------
 // The status page asks GET /restream/status about once a minute. Answers are cached for 60 s.
 async function platformNames(env) {
@@ -1814,6 +1860,7 @@ export default {
     }
     const json = (o, age) => new Response(JSON.stringify(o), { headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json', 'cache-control': 'public, max-age=' + (age || 30) } });
     if (path === '/feed') return json(await feedInfo(env));
+    if (path === '/chat') return chatRoute(req, env, ctx);
     if (path === '/schedule/today') return json({ date: denverDate(Date.now()), services: TODAY, checks: { destinations: DEST_CHECKS.map(c => ({ min: c.min, until: c.until, label: c.label, pre: c.pre, on: Object.keys(c.on || {}), off: Object.keys(c.off || {}) })), youtube: YT_CHECKS, restart: RESTART_REMINDERS } }, 60);
     if (path === '/setup/check') {
       // Dry run of the day-before check (sends nothing). ?date=YYYY-MM-DD, default tomorrow. The last scheduled result is under "last".
