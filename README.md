@@ -13,8 +13,9 @@ lives in the "Abundant Livestream Runbook" doc.
   - Companion's routine "ready" and "service ended" messages go to a quiet log topic (`abundant-log-k7x2q9`) that no phone
     subscribes to; the worker reads it to confirm each Health Check ran. Warnings still go to the alerts topic.
   - Restream destinations, YouTube live status and recent-service history from the cloud worker.
-  - `prep.json`, the week's services, updated after each weekly setup run. The church's form submissions
-    (worker `/prep/form`) are laid on top of it at the worker's `/prep`, which the page reads first.
+  - The week's services from the church's form submissions (worker `/prep/form`), merged at the worker's `/prep`,
+    which the page reads first. `prep.json` holds only the platform links now (its `services` list is a manual
+    fallback and is normally empty).
 - `report.html`: the monthly viewer report for church leadership, from the worker's `/history`.
 - `worker/`: the Cloudflare worker (see `worker/README.md`). Pushing to `main` deploys it.
 

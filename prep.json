@@ -1,31 +1,10 @@
 {
-  "updated": "2026-11-29T15:00:00-07:00",
+  "updated": "2026-12-11T16:00:00-07:00",
   "channel_links": {
     "YouTube live": "https://www.youtube.com/channel/UCOVPztRFN8bXFYhak1j7KkQ/live",
     "Facebook": "https://facebook.com/AbundantChurchEP",
     "Restream": "https://app.restream.io/home",
     "Church app": "https://abundant.org/app"
   },
-  "services": [
-    {
-      "date": "2026-12-02",
-      "service": "Wed 6:30pm",
-      "key": "wed",
-      "title": "Waiting for info",
-      "subsplash": "Not set",
-      "links": "Not set",
-      "restream": "Not set",
-      "status": "Needs info"
-    },
-    {
-      "date": "2026-12-04",
-      "service": "Fri 7:00pm (Holidazzle)",
-      "key": "fri",
-      "title": "Waiting for info",
-      "subsplash": "Not set",
-      "links": "Not set",
-      "restream": "Not set",
-      "status": "Needs info"
-    }
-  ]
+  "services": []
 }
