@@ -10,6 +10,7 @@
   "skip": [],
   "extra": [
     { "date": "2026-12-04", "key": "fri", "start": "19:00", "end": "21:00", "label": "Holidazzle Friday 7:00 pm", "spanish": true, "note": "ONE Sisterhood special service" },
-    { "date": "2026-12-05", "key": "sat", "start": "17:00", "end": "18:45", "label": "Saturday 5:00 pm replay", "replay": true, "note": "Wednesday's recording runs 1:51, to about 6:41" }
+    { "date": "2026-12-05", "key": "sat", "start": "17:00", "end": "18:45", "label": "Saturday 5:00 pm replay", "replay": true, "note": "Wednesday's recording runs 1:51, to about 6:41" },
+    { "date": "2026-12-12", "key": "sat", "start": "17:00", "end": "18:45", "label": "Saturday 5:00 pm replay", "replay": true, "note": "Wednesday's recording runs 1:46, to about 6:36" }
   ]
 }
