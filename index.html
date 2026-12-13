@@ -1459,6 +1459,9 @@
           var row = prep.services.find(function (p) { return p.key === s.key && p.date === date; }) ||
             { date: date, title: 'Waiting for info', status: s.replay ? 'Needs upload' : 'Needs info' };
           row = Object.assign({}, row, { service: s.label, start: s.start, replay: s.replay, daysAway: d, svc: s });
+          // Once a replay has started it leaves Restream's upcoming list, so the worker's check can't see it any more:
+          // from its Go time on, the day's replay is shown as playing instead of "not scheduled".
+          if (s.replay && d === 0 && m >= s.start - 10 && replayInfo[date] && !replayInfo[date].ok) delete replayInfo[date];
           if (s.replay) { var ri = replayInfo[date]; row.status = ri ? (ri.ok ? 'Replay set' : 'Replay missing') : 'Replay'; row.replayText = !ri ? '' : ri.ok ? ri.text.replace(/^.*\((.*)\).*$/, 'Scheduled in Restream for $1').replace(/ ([AP])M/, function (m, a) { return ' ' + a.toLowerCase() + 'm'; }) : /not scheduled/i.test(ri.text) ? '' : ri.text.replace(/^\w+ replay is s/, 'S'); }
           var prev = rows[rows.length - 1];
           if (prev && prev.date === date && !s.replay && !prev.replay && prev.title === row.title && prev.status === row.status) {
@@ -1477,7 +1480,8 @@
       fetchCheck(r.date).then(function (j) {
         var it = j && j.now && (j.now.items || []).filter(function (i) { return /replay/i.test(i.text); })[0];
         // ok: null means the worker couldn't read Restream: keep what we knew rather than call it missing.
-        if (it && typeof it.ok === 'boolean') { replayInfo[r.date] = it; renderWeek(); renderNow(); }
+        var started = r.daysAway === 0 && nowDenver().sec / 60 >= r.start - 10;
+        if (it && typeof it.ok === 'boolean' && !(started && !it.ok)) { replayInfo[r.date] = it; renderWeek(); renderNow(); }
       }).catch(function () {}).finally(function () { if (!--left && !pending.schedule && !pending.prep) ready('replay'); });
     });
   }
@@ -1545,7 +1549,7 @@
     if (svc.ktsm) tags.push(on ? 'KTSM Live' : 'KTSM');
     if (lw || win) {
       $('svc-live').hidden = false; $('svc-next').hidden = true;
-      text('svc-k', title ? svc.label + (svc.replay ? ', replay' : '') : (m < svc.start ? 'Starting Soon' : on ? 'On Now' : 'Service Time'));
+      text('svc-k', title ? svc.label + (svc.replay && !/replay/i.test(svc.label) ? ', replay' : '') : (m < svc.start ? 'Starting Soon' : on ? 'On Now' : 'Service Time'));
       text('svc-title', title || svc.label);
       setHTML('svc-sub', tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join(''));
       var go = svc.start - 10, eu = extendedUntil(), endMin = eu && on ? (eu - (Date.now() / 1000 - n.sec)) / 60 : svc.end;
