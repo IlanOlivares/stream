@@ -77,6 +77,8 @@
   .tally i { width: 7px; height: 7px; border-radius: 50%; background: var(--idle); }
   .tally.live { background: var(--rose); color: #fff; } .tally.live i { background: #fff; animation: beat 1.6s ease-in-out infinite; }
   .tally.stale, .tally.replay { background: var(--sun-soft); color: var(--sun-ink); } .tally.stale i, .tally.replay i { background: var(--sun); }
+  .add { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 14px 0 11px; border-radius: 999px; background: var(--ink); color: var(--bg); font-weight: 600; font-size: 14px; text-decoration: none; white-space: nowrap; }
+  .add svg { width: 14px; height: 14px; } .add:hover { opacity: .88; } .add:focus-visible { outline: 2px solid var(--rose); outline-offset: 2px; }
   .theme { width: 32px; height: 32px; border-radius: 50%; border: 0; background: var(--soft); color: var(--ink-2); display: grid; place-items: center; cursor: pointer; padding: 0; }
   .theme svg { width: 15px; height: 15px; }
   .views { display: flex; gap: 4px; background: var(--soft); border-radius: 999px; padding: 4px; }
@@ -265,6 +267,7 @@
   @media (max-width: 820px) {
     body { padding-bottom: 110px; }
     .nav { grid-template-columns: 1fr auto; margin-bottom: 22px; }
+    .add { width: 32px; padding: 0; justify-content: center; } .add span { display: none; }
     .views { position: fixed; z-index: 100; left: max(14px, env(safe-area-inset-left)); right: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom));
       height: 66px; border-radius: 24px; background: var(--dock); box-shadow: var(--shadow); padding: 6px; justify-content: space-around; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
     .views button { flex: 1; height: 54px; flex-direction: column; justify-content: center; align-items: center; gap: 4px; padding: 0; font-size: 11.5px; line-height: 1; border-radius: 18px; position: relative; }
@@ -341,6 +344,7 @@
       <button type="button" role="tab" data-view="tools" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Tools</button>
     </nav>
     <div class="nav-r">
+      <a class="add" id="add-btn" href="#" aria-label="Send service info"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>Service Info</span></a>
       <div class="tally" id="tally" role="status"><i></i><span id="tally-txt">Off Air</span></div>
       <button class="theme" id="theme-btn" type="button" aria-label="Color theme: follows this device. Switch to light"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.5a6.5 6.5 0 0 1 0 13z" fill="currentColor"/></svg><span class="sr" id="theme-txt">auto</span></button>
     </div>
@@ -591,7 +595,9 @@
     document.body.classList.toggle('on-air', live && !stale);
 
     if (!s) { ['t-atem','t-obs','t-rec','t-sp'].forEach(function (id) { setTile(id, '', '—', 'Waiting for first report'); }); return; }
-    var check = live && !stale, spExpected = win ? win.spanish : false;
+    // Companion starts the Spanish stream at T-5 (its Spanish Go Live at T-8 reloads the feed for 3 minutes first), so
+    // Spanish is only expected from T-2, with a little time for OBS to connect.
+    var check = live && !stale, spExpected = win ? !!win.spanish && nowDenver().sec / 60 >= win.start - 2 : false;
     var atemOn = s.atem_stream === true || s.atem_stream === 'true', cache = parseFloat(s.atem_cache) || 0;
     if (s.atem_conn && s.atem_conn !== 'good') setTile('t-atem', 'bad', 'Not connected', 'Companion can\'t reach the ATEM');
     else setTile('t-atem', atemOn ? (cache > 10 ? 'bad' : 'on') : (check ? 'bad' : ''), atemOn ? 'Live' : 'Off',
@@ -919,21 +925,22 @@
     if (!prep) return;
     var a = activeService(), p = prepFor(a.s, a.current ? 0 : a.daysAway);
     if (!p) p = prep.services.find(function (x) { return x.outline || x.spanish; });
-    var cl = prep.channel_links || {}, es = (yt && yt.es && yt.es.id) ? 'https://youtube.com/live/' + yt.es.id : (spanishFor(a.s) || (p && p.spanish));
+    var cl = {}; Object.keys(prep.channel_links || {}).forEach(function (k) { cl[k.toLowerCase()] = prep.channel_links[k]; });
+    var en = yt && yt.live && yt.id ? 'https://youtube.com/live/' + yt.id : null, es = (yt && yt.es && yt.es.id) ? 'https://youtube.com/live/' + yt.es.id : (spanishFor(a.s) || (p && p.spanish));
     var ttl = p && p.title && !/waiting/i.test(p.title) ? p.title : null;
     linkGroup(box, a.current ? 'This Service' : 'Next Service', ttl || (a.s ? a.s.label : ''), [
       { label: 'Message Outline', href: p && p.outline, note: 'Subsplash Notes', missing: 'Not sent yet' },
       { label: 'Spanish Stream', href: es, note: 'YouTube, Abundant Español', missing: 'Created the day before' }
     ]);
     linkGroup(box, 'Watch', '', [
-      { label: 'YouTube Live', href: cl['YouTube Live'], note: 'youtube.com' },
-      { label: 'Facebook', href: cl['Facebook'], note: 'facebook.com' },
-      { label: 'Church App', href: cl['Church App'], note: 'abundant.org/app' }
+      { label: 'YouTube Live', href: en || cl['youtube live'], note: en ? 'This service on youtube.com' : 'youtube.com' },
+      { label: 'Facebook', href: cl['facebook'], note: 'facebook.com' },
+      { label: 'Church App', href: cl['church app'], note: 'abundant.org/app' }
     ]);
     linkGroup(box, 'Team Tools', '', [
       { label: 'Service Info Form', href: formHref(), note: 'Send the week\'s series and outline' },
       { label: 'Viewer Report', href: 'report.html', note: 'Monthly, for leadership' },
-      { label: 'Restream', href: cl['Restream'], note: 'app.restream.io' }
+      { label: 'Restream', href: cl['restream'], note: 'app.restream.io' }
     ]);
   }
   function renderPrep() {
@@ -1194,6 +1201,7 @@
     // The form lives on the worker's site, so it's told the theme in its link.
     var fl = formHref();
     if ($('form-link')) $('form-link').href = fl;
+    $('add-btn').href = fl;
     document.querySelectorAll('a[href*="/prep/form"]').forEach(function (a) { a.href = fl; });
   }
   $('theme-btn').addEventListener('click', function () {
