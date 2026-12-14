@@ -225,7 +225,7 @@
   /* Week */
   .week-wrap { max-width: 720px; margin: 0 auto; }
   .wk { position: relative; padding-left: 28px; list-style: none; margin: 0 0 16px; }
-  .wk::before { content: ""; position: absolute; left: 9px; top: 12px; bottom: 12px; width: 3px; border-radius: 3px; background: var(--line); }
+  .wk::before { content: ""; position: absolute; left: 7px; top: 28px; bottom: 28px; width: 3px; border-radius: 3px; background: var(--line); }
   .day { position: relative; margin-bottom: 12px; }
   .day::before { content: ""; position: absolute; left: -26px; top: 22px; width: 13px; height: 13px; border-radius: 50%; background: var(--card); border: 3px solid var(--mint); }
   .day.w::before { border-color: var(--sun); } .day.n::before { border-color: var(--rose); background: var(--rose); } .day.g::before { border-color: var(--idle); }
@@ -308,7 +308,8 @@
     .big-n small { display: block; margin: 10px 0 0; }
     #svc { padding: 22px; }
     .facts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); width: 100%; gap: 8px; } .fact { min-width: 0; padding: 10px 12px; } .fact b { font-size: 19px; }
-    .lead-t { order: -2; } .now.alert #needs-card { order: -1; }
+    .lead-t { order: -2; }
+    .day .wh { flex-direction: column; gap: 6px; } .day .st2 { text-align: left; max-width: none; } .now.alert #needs-card { order: -1; }
     .upnext { display: none; }
     .watch { grid-template-columns: minmax(0, 1fr); }
   }
@@ -318,8 +319,9 @@
   /* Until the first information is in, the page shows quiet placeholders instead of guesses: the cards keep their
      shape, their contents stay hidden, and two soft bars stand in for text. Then everything is revealed once. */
   .loading .view .card { position: relative; min-height: 132px; }
-  .loading .view .card > * { display: none; } /* fixed placeholder sizes: nothing shifts while answers arrive */
-  .loading .view .big, .loading .hello, .loading .tally, .loading .views .badge { visibility: hidden; }
+  .loading .view .card > * { display: none !important; } /* fixed placeholder sizes: nothing shifts while answers arrive */
+  .loading .view .big, .loading .hello, .loading .tally, .loading .add, .loading footer, .loading .views .badge { visibility: hidden; }
+  .loading .wk::before, .loading .day::before { display: none; } .loading .day .card { min-height: 104px; }
   .loading #svc { min-height: 236px; } .loading .view .card.full { min-height: 260px; }
   .loading .view .card::before, .loading .view .card::after { content: ""; position: absolute; left: 26px; height: 14px; border-radius: 7px; background: var(--soft); }
   .loading .view .card::before { top: 28px; width: 34%; }
@@ -344,6 +346,7 @@
     html:not(.vt) header.nav { animation: fadein .5s ease both; }
     @keyframes fadeout { to { opacity: 0; transform: translateY(4px); } }
     .view.swap-out { animation: fadeout .13s ease both; }
+    .intro .add, .intro .tally, .intro footer { animation: fadein .5s ease both; }
     .intro .view .card, .intro .view .hello, .intro .view .say, .intro .view .big { animation: rise .65s cubic-bezier(.2, .75, .25, 1) backwards; animation-delay: var(--i, 0s); }
     .view.swap-r { animation: slide-r .34s cubic-bezier(.2, .75, .25, 1) both; }
     .view.swap-l { animation: slide-l .34s cubic-bezier(.2, .75, .25, 1) both; }
@@ -442,7 +445,7 @@
   <main id="v-week" class="view" hidden>
     <div class="week-wrap">
       <h2 class="big">This Week</h2>
-      <ul class="wk" id="week"></ul>
+      <ul class="wk" id="week"><li class="day"><div class="card"></div></li><li class="day"><div class="card"></div></li><li class="day"><div class="card"></div></li></ul>
     </div>
   </main>
 
@@ -1551,6 +1554,7 @@
   }
   function bars(list) { return list.map(function (c) { return '<i' + (c ? ' class="' + c + '"' : '') + '></i>'; }).join(''); }
   function renderWeek() {
+    if (!prep) return; // keep the loading placeholders until the service list is in
     var rows = weekRows(), html = rows.map(function (r) {
       var st = rowStatus(r), title = r.title && r.title !== 'Waiting for info' ? r.title : '';
       var dot = r.daysAway <= 1 && !r.replay ? 'n' : st[1] === 'w' ? 'w' : st[1] === 'g' ? 'g' : '';
