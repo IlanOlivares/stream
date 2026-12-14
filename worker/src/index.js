@@ -867,8 +867,8 @@ function mergePrep(base, subs) {
   };
   for (const [date, sub] of Object.entries(subs || {})) {
     for (const svc of S.servicesOn(sched, date)) if (!svc.replay) put(date, svc, sub, false);
-    // Saturday's replay is Wednesday's service: give it Wednesday's title.
-    if (new Date(date + 'T12:00:00Z').getUTCDay() === 3) for (let d = 1; d <= 3; d++) {
+    // Saturday's replay is the midweek service (Wednesday, or Thursday on holiday weeks): give it that service's title.
+    if (midweek(sched, date)) for (let d = 1; d <= 3; d++) {
       const later = S.addDays(date, d), rp = S.servicesOn(sched, later).filter(x => x.replay);
       if (rp.length) { rp.forEach(x => put(later, x, sub, true)); break; }
     }
@@ -1014,8 +1014,13 @@ function sharedAfter(date) {
   return wait;
 }
 // Wednesday's Saturday replay (same title, description, outline) gets its own Subsplash stream in the Wednesday run.
+// The midweek service that Saturday replays: Wednesday, or Thursday when a holiday moves it (Dec 24 and 31, 2026).
+function midweek(sched, date) {
+  const dow = new Date(date + 'T12:00:00Z').getUTCDay();
+  return dow === 3 || (dow === 4 && S.servicesOn(sched, date).some(x => !x.replay));
+}
 function replayFor(date) {
-  if (new Date(date + 'T12:00:00Z').getUTCDay() !== 3) return [];
+  if (!midweek(SCHED || S.FALLBACK, date)) return [];
   for (let d = 1; d <= 3; d++) {
     const later = S.addDays(date, d), rp = S.servicesOn(SCHED || S.FALLBACK, later).filter(x => x.replay);
     if (rp.length) return rp.map(x => ({ date: later, key: x.key, label: x.label, start: x.start, end: x.end }));
@@ -1194,7 +1199,7 @@ ${env.PREP_CODE ? `<form method="post" action="/prep/submit" id="f" class="stack
 
 <section class="card q" id="q1">
 <h2><span class="n">1</span>Which service day?</h2>
-<p class="help">Sunday covers all three Sunday services. Wednesday also covers that week's Saturday replay.</p>
+<p class="help">Sunday covers all of that day's services. Wednesday (or Thursday on holiday weeks) also covers that week's Saturday replay.</p>
 <div class="opts two">${dayCards}</div>
 </section>
 
@@ -1594,7 +1599,7 @@ async function checkReplay(env, ts) {
         const st = await replayState(env, date, rep);
         if (st.ok) return 'scheduled';
         const again = warnMin < 14 * 60 && rep.start - 30 > 14 * 60 ? ' I\'ll check again at 2:00 pm.' : '';
-        await notify(st.scheduled ? `⚠️ ${label} today: ${st.text}. ${st.fix}` : `⚠️ ${label} today isn't scheduled in Restream yet. Upload Wednesday's recording to Restream, then ask Claude to schedule the replay.${again}`, 'setup,warning');
+        await notify(st.scheduled ? `⚠️ ${label} today: ${st.text}. ${st.fix}` : `⚠️ ${label} today isn't scheduled in Restream yet. Upload the midweek recording to Restream, then ask Claude to schedule the replay.${again}`, 'setup,warning');
         return 'warned';
       }));
     }
@@ -1915,4 +1920,4 @@ export default {
 };
 
 // For local tests only (not a route): today's plan for a given time.
-export const __test = { replayState: (...a) => replayState(...a), resetDone: () => DONE.clear(), plan: (ts, sched) => { SCHED = sched || SCHED; plan(ts); return { SERVICES, YT_WINDOWS, YT_CHECKS, DEST_CHECKS, RESTART_REMINDERS, TODAY }; } };
+export const __test = { replayState: (...a) => replayState(...a), replayFor: (...a) => replayFor(...a), resetDone: () => DONE.clear(), plan: (ts, sched) => { SCHED = sched || SCHED; plan(ts); return { SERVICES, YT_WINDOWS, YT_CHECKS, DEST_CHECKS, RESTART_REMINDERS, TODAY }; } };

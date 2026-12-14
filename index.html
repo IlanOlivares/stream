@@ -1485,6 +1485,11 @@
       }).catch(function () {}).finally(function () { if (!--left && !pending.schedule && !pending.prep) ready('replay'); });
     });
   }
+  // What a Saturday replay replays: Wednesday's service, or Thursday's on holiday weeks (Christmas Eve, New Year's Eve).
+  function replayOf(r) {
+    var thu = SERVICES.some(function (v) { return v.day === 4 && occurs(v, r.daysAway - 2); });
+    return 'Replay of ' + (thu ? 'Thursday' : 'Wednesday') + '\u2019s service';
+  }
   function rowName(r) {
     if (r.times) return r.times.map(function (t) { return t.replace(/ (am|pm)$/, ''); }).join(', ');
     var l = r.service.replace(/^(Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day /, '');
@@ -1504,7 +1509,7 @@
   }
   function rowStatus(r) {
     var map = { 'Ready': ['Set up and good to go', 'ok'], 'Done': ['Done', 'g'], 'Setting up': ['Setup in progress, runs on its own', 'g'], 'Info in': ['Info in, setup within the hour', 'g'],
-      'Needs info': ['Message not sent yet', 'w'], 'Needs upload': ['Replay of Wednesday\u2019s service', 'g'], 'Replay': ['Replay of Wednesday\u2019s service', 'g'], 'Replay missing': [r.replayText || 'Not scheduled in Restream yet', 'w'],
+      'Needs info': ['Message not sent yet', 'w'], 'Needs upload': [replayOf(r), 'g'], 'Replay': [replayOf(r), 'g'], 'Replay missing': [r.replayText || 'Not scheduled in Restream yet', 'w'],
       'Replay set': [r.replayText && /^Scheduled/.test(r.replayText) ? r.replayText : 'Scheduled in Restream', 'ok'], 'Not set': ['Not set up yet', 'w'] };
     return map[r.status] || [r.status, 'g'];
   }

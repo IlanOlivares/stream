@@ -138,4 +138,14 @@ let fails = 0; const ok = (name, cond, extra) => { if (!cond) fails++; console.l
   world.inprog = [{ id: 'rtmp', isInstant: true, destinations: [] }];
   const st2 = await MOD.__test.replayState(env, '2026-12-12', { day: 6, start: 17 * 60 });
   ok('replay: the live RTMP stream is not mistaken for the replay', st2.ok === false, st2); }
+// 11. Holiday weeks: a Thursday service (Christmas Eve) feeds Saturday's replay like a Wednesday one; a normal Thursday doesn't.
+{ const hs = JSON.parse(JSON.stringify(sched)); hs.skip = [{ date: '2026-12-23', key: 'wed' }];
+  hs.extra = [{ date: '2026-12-24', key: 'thu4', start: '16:00', end: '17:30', label: 'Christmas Eve 4:00 pm', spanish: true },
+    { date: '2026-12-24', key: 'thu6', start: '18:00', end: '19:30', label: 'Christmas Eve 6:00 pm' }];
+  MOD.__test.plan(T('2026-12-22T12:00:00-07:00'), hs);
+  const r = MOD.__test.replayFor('2026-12-24');
+  ok('holiday: Thursday feeds Saturday Dec 26 replay', r.length === 1 && r[0].date === '2026-12-26', r);
+  ok('holiday: a normal Thursday feeds no replay', MOD.__test.replayFor('2027-01-07').length === 0);
+  ok('holiday: Wednesday still feeds its replay', MOD.__test.replayFor('2026-12-16').length === 1);
+  MOD.__test.plan(T('2026-12-22T12:00:00-07:00'), sched); }
 Date.now = RD; console.log(fails ? fails + ' FAILED' : 'all passed'); process.exit(fails ? 1 : 0);
