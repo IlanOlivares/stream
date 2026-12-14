@@ -1462,7 +1462,7 @@
           // Once a replay has started it leaves Restream's upcoming list, so the worker's check can't see it any more:
           // from its Go time on, the day's replay is shown as playing instead of "not scheduled".
           if (s.replay && d === 0 && m >= s.start - 10 && replayInfo[date] && !replayInfo[date].ok) delete replayInfo[date];
-          if (s.replay) { var ri = replayInfo[date]; row.status = ri ? (ri.ok ? 'Replay set' : 'Replay missing') : 'Replay'; row.replayText = !ri ? '' : ri.ok ? ri.text.replace(/^.*\((.*)\).*$/, 'Scheduled in Restream for $1').replace(/ ([AP])M/, function (m, a) { return ' ' + a.toLowerCase() + 'm'; }) : /not scheduled/i.test(ri.text) ? '' : ri.text.replace(/^\w+ replay is s/, 'S'); }
+          if (s.replay) { var ri = replayInfo[date]; row.status = ri ? (ri.ok ? 'Replay set' : 'Replay missing') : 'Replay'; row.replayText = !ri ? '' : ri.ok && ri.playing ? 'Playing in Restream now' : ri.ok ? ri.text.replace(/^.*\((.*)\).*$/, 'Scheduled in Restream for $1').replace(/ ([AP])M/, function (m, a) { return ' ' + a.toLowerCase() + 'm'; }) : /not scheduled/i.test(ri.text) ? '' : ri.text.replace(/^\w+ replay is s/, 'S'); }
           var prev = rows[rows.length - 1];
           if (prev && prev.date === date && !s.replay && !prev.replay && prev.title === row.title && prev.status === row.status) {
             prev.times = (prev.times || [clock(prev.start)]).concat(clock(s.start));

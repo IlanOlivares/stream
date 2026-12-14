@@ -1,5 +1,7 @@
 import fs from 'fs';
-const sched = JSON.parse(fs.readFileSync(new URL('../../schedule.json', import.meta.url), 'utf8'));
+// The tests use a frozen copy of schedule.json (Dec 2026, with the Holidazzle Friday and Dec 5 replay entries), so cleaning
+// past entries out of the live file never breaks them.
+const sched = JSON.parse(fs.readFileSync(new URL('./schedule.fixture.json', import.meta.url), 'utf8'));
 const MOD = await import('./.build/index.mjs'); const W = MOD.default;
 function kv() { const m = new Map(); return { m, get: async k => m.has(k) ? m.get(k) : null, put: async (k, v) => { m.set(k, v); }, delete: async k => { m.delete(k); } }; }
 let sent, world;
@@ -19,7 +21,7 @@ globalThis.fetch = async (url, opts = {}) => {
   }
   if (opts.method === 'DELETE' && url.includes('/destinations/')) { const id = url.split('/').pop(); (world.upcoming || []).forEach(e => { e.destinations = (e.destinations || []).filter(d => d.id !== id); }); return new Response(null, { status: 204 }); }
   if (url.includes('api.restream.io/v2/user/events/upcoming')) { if (world.rsFail) return res({}, 500); return res(world.upcoming || []); }
-  if (url.includes('api.restream.io/v2/user/events/in-progress')) { if (world.rsFail) return res({}, 500); return res([]); }
+  if (url.includes('api.restream.io/v2/user/events/in-progress')) { if (world.rsFail) return res({}, 500); return res(world.inprog || []); }
   if (url.includes('api.restream.io/v2/user/channel/all')) return res(world.channels || []);
   if (url.includes('api.restream.io/v2/platform/all')) return res([{ id: 5, name: 'Youtube' }, { id: 37, name: 'Facebook' }, { id: 1, name: 'Custom RTMP' }]);
   return res({}, 404);
@@ -127,4 +129,13 @@ let fails = 0; const ok = (name, cond, extra) => { if (!cond) fails++; console.l
   at('2026-12-06T14:10:10-07:00'); await run(env, '2026-12-06T14:10:00-07:00');
   live = '0'; for (const m of ['14:11', '14:12', '14:13']) { at(`2026-12-06T${m}:10-07:00`); await run(env, `2026-12-06T${m}:00-07:00`); }
   ok('extended: a single "is over"', sent.filter(m => m.includes('is over')).length === 1, sent); }
+// 10. A replay that has started is in progress, not upcoming: the check says it's playing, not missing.
+{ const env = mkEnv(); sent = []; world = { topics: { status: fresh(3000), alerts: [] }, upcoming: [],
+    inprog: [{ id: 'rp', isInstant: false, scheduledFor: T('2026-12-12T16:50:00-07:00') / 1000, destinations: [] }, { id: 'rtmp', isInstant: true, destinations: [] }] };
+  at('2026-12-12T17:05:10-07:00');
+  const st = await MOD.__test.replayState(env, '2026-12-12', { day: 6, start: 17 * 60 });
+  ok('replay: playing counts as found', st.ok === true && st.playing === true && /playing/.test(st.text), st);
+  world.inprog = [{ id: 'rtmp', isInstant: true, destinations: [] }];
+  const st2 = await MOD.__test.replayState(env, '2026-12-12', { day: 6, start: 17 * 60 });
+  ok('replay: the live RTMP stream is not mistaken for the replay', st2.ok === false, st2); }
 Date.now = RD; console.log(fails ? fails + ' FAILED' : 'all passed'); process.exit(fails ? 1 : 0);

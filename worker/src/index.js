@@ -1541,18 +1541,25 @@ async function setupCheck(env, date) {
   if (rep && await env.STATE.get('restream_tokens')) {
     // ok: null = Restream couldn't be read, so the replay's state is unknown (never reported as missing).
     const st = await replayState(env, date, rep).catch(() => null);
-    items.push(st ? { ok: st.ok, text: st.text } : { ok: null, text: 'Couldn\'t read Restream to check the replay just now' });
+    items.push(st ? { ok: st.ok, text: st.text, playing: !!st.playing } : { ok: null, text: 'Couldn\'t read Restream to check the replay just now' });
   }
   return { date, label: (first || rep).label, items, ok: items.every(i => i.ok !== false), at: Math.floor(Date.now() / 1000) };
 }
 // ---------- Replay days (Saturday): is the pre-recorded stream scheduled in Restream, at the right time? ----------
 // Throws if Restream can't be read, so callers can retry instead of reporting a replay as missing.
 async function replayState(env, date, rep) {
-  const [r, ch, names] = await Promise.all([rsGet(env, '/v2/user/events/upcoming'), rsGet(env, '/v2/user/channel/all').catch(() => null), platformNames(env).catch(() => ({}))]);
+  const [r, ip, ch, names] = await Promise.all([rsGet(env, '/v2/user/events/upcoming'), rsGet(env, '/v2/user/events/in-progress').catch(() => null),
+    rsGet(env, '/v2/user/channel/all').catch(() => null), platformNames(env).catch(() => ({}))]);
   if (r.status !== 200 || !Array.isArray(r.body)) throw new Error('Restream said ' + r.status);
   const name = S.DAY_NAMES[rep.day] + ' replay';
-  const ev = r.body.filter(e => e.scheduledFor && denverDate(e.scheduledFor * 1000) === date).sort((a, b) => a.scheduledFor - b.scheduledFor)[0];
+  // A replay leaves the upcoming list once it starts and shows up as in progress instead (not the RTMP live stream,
+  // which is "instant"). It counts as found, and playing.
+  const evAt = e => e.scheduledFor || e.startedAt || 0;
+  const onDay = e => evAt(e) && denverDate(evAt(e) * 1000) === date;
+  const playing = ip && ip.status === 200 && Array.isArray(ip.body) ? ip.body.filter(e => !e.isInstant && onDay(e)) : [];
+  const ev = playing.concat(r.body.filter(e => e.scheduledFor && onDay(e))).sort((a, b) => evAt(a) - evAt(b))[0];
   if (!ev) return { ok: false, scheduled: false, text: name + ' not scheduled in Restream yet' };
+  if (playing.includes(ev)) return { ok: true, scheduled: true, playing: true, at: evAt(ev), dests: null, fix: '', text: `${name} playing in Restream now (started ${clock(evAt(ev))})` };
   // The replay goes out 10 minutes before the service time, like a live Go Live; anything from 15 minutes early to on time is fine.
   const early = rep.start - denverClock(ev.scheduledFor * 1000).min, timeOk = early >= 0 && early <= 15;
   // Where it will go: YouTube, Facebook and the church app (Subsplash) must be selected on the scheduled replay itself.
@@ -1908,4 +1915,4 @@ export default {
 };
 
 // For local tests only (not a route): today's plan for a given time.
-export const __test = { resetDone: () => DONE.clear(), plan: (ts, sched) => { SCHED = sched || SCHED; plan(ts); return { SERVICES, YT_WINDOWS, YT_CHECKS, DEST_CHECKS, RESTART_REMINDERS, TODAY }; } };
+export const __test = { replayState: (...a) => replayState(...a), resetDone: () => DONE.clear(), plan: (ts, sched) => { SCHED = sched || SCHED; plan(ts); return { SERVICES, YT_WINDOWS, YT_CHECKS, DEST_CHECKS, RESTART_REMINDERS, TODAY }; } };
