@@ -13,33 +13,33 @@
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,300..800&display=swap">
-<meta name="theme-color" content="#fbeeea" id="theme-color">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..800&family=JetBrains+Mono:wght@400..700&display=swap">
+<meta name="theme-color" content="#f2f3f5" id="theme-color">
 <script>
-  (function () { var dark = savedTheme === 'dark' || (savedTheme !== 'light' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches); document.getElementById('theme-color').setAttribute('content', dark ? '#0e1420' : '#fbeeea'); })();
+  (function () { var dark = savedTheme === 'dark' || (savedTheme !== 'light' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches); document.getElementById('theme-color').setAttribute('content', dark ? '#0b0c0f' : '#f2f3f5'); })();
 </script>
 <style>
   /* Part of the dashboard: same header and section tabs (History is where this report lives), same warm light
      theme and Midnight dark theme, same rounded cards. */
   :root {
-    --bg: #fbeeea; --card: #fffaf8; --soft: #f6e0da; --line: #efd6cf; --ink: #2a1714; --ink-2: #7a5d58; --ink-3: #a68b85;
-    --rose: #e2483d; --ok: #185c40; --ok-bg: #e0f2e8; --warn-ink: #8f5506; --warn-bg: #fbebcd;
-    --c1: #2f6fd6; --c2: #2a1714; --c3: #8b55c9; --c4: #0e8a84; --surface: #fffaf8;
-    --dock: rgba(255,250,248,.92); --idle: #d6bfb9; --shadow: 0 8px 24px rgba(60,20,10,.10);
-    --font: "Bricolage Grotesque", system-ui, -apple-system, "Segoe UI", sans-serif; --mono: var(--font); color-scheme: light;
+    --bg: #f2f3f5; --card: #ffffff; --soft: #e9ebef; --line: #e4e6eb; --ink: #121418; --ink-2: #5a616e; --ink-3: #7b828e;
+    --rose: #e3342c; --ok: #0b5c3b; --ok-bg: #ddf3e8; --warn-ink: #7f4c00; --warn-bg: #fcefd4;
+    --c1: #2f6fd6; --c2: #121418; --c3: #8b55c9; --c4: #0e8a84; --surface: #ffffff;
+    --dock: rgba(255,255,255,.9); --idle: #c5cad3; --shadow: 0 8px 24px rgba(16,20,28,.10);
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", system-ui, sans-serif; --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace; color-scheme: light;
   }
   :root[data-theme="dark"] {
-    --bg: #0e1420; --card: #172031; --soft: #1f2a3e; --line: #243047; --ink: #eef2f8; --ink-2: #a9b4c7; --ink-3: #6f7c93;
-    --rose: #ff6b6b; --ok: #a3ecc9; --ok-bg: #11302a; --warn-ink: #f8d08a; --warn-bg: #33290f;
-    --c1: #6d9cf0; --c2: #eef2f8; --c3: #b48be6; --c4: #3cbfb6; --surface: #172031;
-    --dock: rgba(23,32,49,.92); --idle: #3b4760; --shadow: 0 8px 24px rgba(0,0,0,.35); color-scheme: dark;
+    --bg: #0b0c0f; --card: #15171c; --soft: #1d2027; --line: #23262e; --ink: #f0f2f5; --ink-2: #a3a9b5; --ink-3: #7a818d;
+    --rose: #ff4a42; --ok: #95ebc4; --ok-bg: #0e2a1e; --warn-ink: #ffd48c; --warn-bg: #33250b;
+    --c1: #6d9cf0; --c2: #f0f2f5; --c3: #b48be6; --c4: #3cbfb6; --surface: #15171c;
+    --dock: rgba(21,23,28,.9); --idle: #393e4a; --shadow: 0 8px 24px rgba(0,0,0,.35); color-scheme: dark;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
-      --bg: #0e1420; --card: #172031; --soft: #1f2a3e; --line: #243047; --ink: #eef2f8; --ink-2: #a9b4c7; --ink-3: #6f7c93;
-      --rose: #ff6b6b; --ok: #a3ecc9; --ok-bg: #11302a; --warn-ink: #f8d08a; --warn-bg: #33290f;
-      --c1: #6d9cf0; --c2: #eef2f8; --c3: #b48be6; --c4: #3cbfb6; --surface: #172031;
-      --dock: rgba(23,32,49,.92); --idle: #3b4760; --shadow: 0 8px 24px rgba(0,0,0,.35); color-scheme: dark;
+      --bg: #0b0c0f; --card: #15171c; --soft: #1d2027; --line: #23262e; --ink: #f0f2f5; --ink-2: #a3a9b5; --ink-3: #7a818d;
+      --rose: #ff4a42; --ok: #95ebc4; --ok-bg: #0e2a1e; --warn-ink: #ffd48c; --warn-bg: #33250b;
+      --c1: #6d9cf0; --c2: #f0f2f5; --c3: #b48be6; --c4: #3cbfb6; --surface: #15171c;
+      --dock: rgba(21,23,28,.9); --idle: #393e4a; --shadow: 0 8px 24px rgba(0,0,0,.35); color-scheme: dark;
     }
   }
   *, *::before, *::after { box-sizing: border-box; }
@@ -59,27 +59,27 @@
   .months button { border: 0; background: var(--card); color: var(--ink); font: 600 16px var(--font); width: 44px; height: 44px; border-radius: 50%; cursor: pointer; box-shadow: var(--shadow); }
   .months button:disabled { opacity: .35; cursor: default; box-shadow: none; }
   .months button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid var(--rose); outline-offset: 2px; }
-  .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: var(--card); border-radius: 28px; box-shadow: var(--shadow); }
+  .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: var(--card); border-radius: 24px; box-shadow: var(--shadow); }
   .stat { padding: 22px 24px; min-width: 0; }
   .stat + .stat { border-left: 1px solid var(--line); }
-  .stat .n { font-size: clamp(30px, 3.6vw, 44px); font-weight: 700; letter-spacing: -.04em; line-height: 1; }
+  .stat .n { font-family: var(--mono); font-size: clamp(28px, 3.3vw, 40px); font-weight: 500; letter-spacing: -.05em; line-height: 1; }
   .stat .l { color: var(--ink-2); margin-top: 8px; font-size: 15px; }
   .stat .s { font-size: 13.5px; color: var(--ink-3); margin-top: 2px; }
-  .tile { background: var(--card); border-radius: 28px; padding: 24px; box-shadow: var(--shadow); }
+  .tile { background: var(--card); border-radius: 24px; padding: 24px; box-shadow: var(--shadow); }
   h2 { font-size: 20px; font-weight: 650; letter-spacing: -.02em; margin: 0; }
   .ph { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
   .ph .k { font-weight: 400; font-size: 14px; }
   .lg { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13.5px; color: var(--ink-2); margin-bottom: 8px; }
   .lg span { display: inline-flex; align-items: center; gap: 6px; } .lg i { width: 14px; height: 2px; border-radius: 2px; display: inline-block; }
   #chart svg { display: block; width: 100%; height: auto; overflow: visible; }
-  details.svc { background: var(--card); border-radius: 28px; box-shadow: var(--shadow); }
-  details.svc > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 12px; padding: 20px 24px; border-radius: 28px; }
+  details.svc { background: var(--card); border-radius: 24px; box-shadow: var(--shadow); }
+  details.svc > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 12px; padding: 20px 24px; border-radius: 24px; }
   details.svc > summary::-webkit-details-marker { display: none; }
   details.svc > summary b { font-size: 17px; font-weight: 650; }
   details.svc > summary span { color: var(--ink-3); font-size: 14px; }
   details.svc > summary svg { margin-left: auto; width: 16px; height: 16px; color: var(--ink-3); transition: transform .2s ease; }
   details.svc[open] > summary svg { transform: rotate(180deg); }
-  details.svc[open] > summary { border-bottom: 1px solid var(--line); border-radius: 28px 28px 0 0; }
+  details.svc[open] > summary { border-bottom: 1px solid var(--line); border-radius: 24px 24px 0 0; }
   .scroll { overflow-x: auto; padding: 0 24px 10px; }
   table { width: 100%; border-collapse: collapse; min-width: 520px; font-size: 15px; }
   th { text-align: left; font-weight: 500; font-size: 13.5px; color: var(--ink-3); padding: 12px 12px 8px 0; }

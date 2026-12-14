@@ -18,7 +18,7 @@
 
   var css = '' +
     '.shell{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;max-width:1180px;margin:0 auto 30px}' +
-    '.shell a{color:inherit;text-decoration:none}' +
+    '.shell a,.shell-views a{color:inherit;text-decoration:none}' +
     '.shell .brand{font-weight:700;font-size:18px;letter-spacing:-.01em;margin:0}' +
     '.shell .brand::before{content:none}' +
     '.shell-r{justify-self:end;display:flex;align-items:center;gap:8px}' +
@@ -32,7 +32,7 @@
     '.shell-views{display:flex;gap:4px;background:var(--soft);border-radius:999px;padding:4px}' +
     '.shell-views a{height:36px;padding:0 20px;border-radius:999px;font-weight:600;font-size:15px;color:var(--ink-2);display:inline-flex;align-items:center;gap:7px}' +
     '.shell-views a svg{display:none;width:22px;height:22px}' +
-    '.shell-views a[aria-current]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(60,20,10,.08)}' +
+    '.shell-views a[aria-current]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(16,20,28,.08)}' +
     '.shell a:focus-visible,.shell button:focus-visible,.shell-back:focus-visible{outline:2px solid var(--rose);outline-offset:2px}' +
     '.shell-back{display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:15px;color:var(--ink-2);text-decoration:none;margin:0 0 20px}' +
     '.shell-back:hover{color:var(--ink)}' +
@@ -85,7 +85,7 @@
     var next = { auto: 'light', light: 'dark', dark: 'auto' }[m];
     el.querySelector('.shell-theme').setAttribute('aria-label', 'Color theme: ' + (m === 'auto' ? 'follows this device' : m) + '. Switch to ' + (next === 'auto' ? 'follow this device' : next));
     var dark = m === 'dark' || (m === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
-    var tc = document.querySelector('meta[name="theme-color"]'); if (tc) tc.setAttribute('content', dark ? '#0e1420' : '#fbeeea');
+    var tc = document.querySelector('meta[name="theme-color"]'); if (tc) tc.setAttribute('content', dark ? '#0b0c0f' : '#f2f3f5');
     document.querySelectorAll('[data-hash]').forEach(function (a) { a.href = link(a.getAttribute('data-hash')); });
     var add = el.querySelector('.shell-add'); if (add) add.href = 'https://abundant-stream.proud-base-a9ba.workers.dev/prep/form?from=dashboard&theme=' + getMode();
     document.dispatchEvent(new CustomEvent('shelltheme'));

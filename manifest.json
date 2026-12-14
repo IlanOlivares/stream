@@ -3,8 +3,8 @@
   "short_name": "Stream",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#e2483d",
-  "theme_color": "#fbeeea",
+  "background_color": "#e3342c",
+  "theme_color": "#f2f3f5",
   "icons": [
     {
       "src": "icon-192.png",
