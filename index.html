@@ -526,7 +526,7 @@
     for (var d = -1; d <= 14; d++) {
       var date = denverDateStr(d);
       AbundantSchedule.servicesOn(SCHED, date).forEach(function (s) {
-        SERVICES.push({ day: s.day, start: s.start, end: s.end, label: s.label, key: s.key, spanish: s.spanish, ktsm: s.ktsm, replay: s.replay, only: date,
+        SERVICES.push({ day: s.day, start: s.start, end: s.end, label: s.label, key: s.key, spanish: s.spanish, ktsm: s.ktsm, ktsmAt: s.ktsmAt, replay: s.replay, only: date,
           steps: AbundantSchedule.timeline(s).map(function (t) { return [t[0], t[1], t[2]]; }) });
       });
     }
@@ -1116,7 +1116,8 @@
       if (!rs.ok || rsOld) problems.push('Restream status ' + (rsOld ? 'hasn\'t updated for ' + ago(rsTime).replace(' ago', '') : 'can\'t be read'));
       else if (a.current && !a.s.replay && m >= a.s.steps[0][0] && m < a.s.end) {
         var need = { YouTube: function (c) { return /youtube/i.test(c.platform); }, Facebook: function (c) { return /^facebook$/i.test(c.platform); }, Subsplash: function (c) { return /subsplash/i.test(c.name); } };
-        if (a.s.ktsm) need.KTSM = function (c) { return /ktsm/i.test(c.name); };
+        // A later KTSM service: the worker turns KTSM on at ktsmAt, so it's only missing 3 minutes after that.
+        if (a.s.ktsm && !(a.s.ktsmAt && m < a.s.ktsmAt + 3)) need.KTSM = function (c) { return /ktsm/i.test(c.name); };
         var missing = Object.keys(need).filter(function (k) { return !rs.channels.some(function (c) { return need[k](c) && c.enabled; }); });
         if (missing.length) problems.push(missing.join(', ') + (missing.length > 1 ? ' are' : ' is') + ' off in Restream. ' + (m < a.s.start - 10 ? 'Turn ' + (missing.length > 1 ? 'them' : 'it') + ' on before Go Live' : 'Viewers there can\'t see the stream'));
       }

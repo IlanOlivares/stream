@@ -19,6 +19,8 @@ globalThis.fetch = async (url, opts = {}) => {
     const l = typeof list === 'function' ? list() : list;
     return res(l.map(m => JSON.stringify({ event: 'message', id: 'x' + m.time, time: m.time, message: m.message, tags: m.tags || [] })).join('\n'));
   }
+  if (opts.method === 'POST' && /\/v2\/user\/events\/[^/]+\/destinations$/.test(url)) { if (world.addFail) return res({ error: 'nope' }, 403); const ev = (world.upcoming || []).find(e => url.includes('/' + e.id + '/')); if (!ev) return res({}, 404);
+    const cid = JSON.parse(opts.body).channelId; world.posts = (world.posts || 0) + 1; ev.destinations = (ev.destinations || []).concat([{ id: 'd' + cid, channelId: cid }]); return res({ id: 'd' + cid }, 201); }
   if (opts.method === 'DELETE' && url.includes('/destinations/')) { const id = url.split('/').pop(); (world.upcoming || []).forEach(e => { e.destinations = (e.destinations || []).filter(d => d.id !== id); }); return new Response(null, { status: 204 }); }
   if (url.includes('api.restream.io/v2/user/events/upcoming')) { if (world.rsFail) return res({}, 500); return res(world.upcoming || []); }
   if (url.includes('api.restream.io/v2/user/events/in-progress')) { if (world.rsFail) return res({}, 500); return res(world.inprog || []); }
@@ -147,5 +149,34 @@ let fails = 0; const ok = (name, cond, extra) => { if (!cond) fails++; console.l
   ok('holiday: Thursday feeds Saturday Dec 26 replay', r.length === 1 && r[0].date === '2026-12-26', r);
   ok('holiday: a normal Thursday feeds no replay', MOD.__test.replayFor('2027-01-07').length === 0);
   ok('holiday: Wednesday still feeds its replay', MOD.__test.replayFor('2026-12-16').length === 1);
+  MOD.__test.plan(T('2026-12-22T12:00:00-07:00'), sched); }
+// KTSM on a later service (Dec 20: the 10:00 after the 8:15): the worker adds KTSM at 9:46, once, with one ✅;
+// no T-30 reminder about KTSM; it waits while the 8:15 is still streaming; one ⚠️ at 9:49 if it can't.
+{ const ks = JSON.parse(JSON.stringify(sched)); ks.extra = (ks.extra || []).concat([
+    { date: '2026-12-20', key: 'sun9', start: '08:15', end: '09:45', label: 'Sunday 8:15 am', spanish: true },
+    { date: '2026-12-20', key: 'sun1045', start: '10:00', end: '11:30', label: 'Sunday 10:00 am', ktsm: true },
+    { date: '2026-12-20', key: 'sun1230', start: '11:45', end: '13:15', label: 'Sunday 11:45 am' }]);
+  const p = MOD.__test.plan(T('2026-12-20T09:00:00-07:00'), ks);
+  const add = p.DEST_CHECKS.filter(c => c.add);
+  ok('ktsm: one turn-on step, 9:46 to 9:49', add.length === 1 && add[0].min === 586 && add[0].until === 589, add);
+  ok('ktsm: the 9:30 reminder leaves KTSM out', p.DEST_CHECKS.some(c => c.min === 570 && c.pre && !c.on.KTSM), p.DEST_CHECKS.filter(c => c.min === 570));
+  ok('ktsm: the 10:00 live check still expects KTSM', p.DEST_CHECKS.some(c => c.min === 600 && c.on && c.on.KTSM));
+  const chans = [{ id: 1, displayName: 'Abundant Church', streamingPlatformId: 5 }, { id: 2, displayName: 'Abundant Church', streamingPlatformId: 37 }, { id: 3, displayName: 'Subsplash Live', streamingPlatformId: 1 }, { id: 4, displayName: 'KTSM', streamingPlatformId: 1 }];
+  const now = min => ({ day: 0, min });
+  // Normal: added at 9:46, ✅ once, quiet after.
+  let env = mkEnv(); sent = []; world = { topics: { status: fresh(3000), alerts: [] }, channels: chans, upcoming: [{ id: 'rtmp', title: 't', destinations: [1, 2, 3].map(i => ({ id: 'd' + i, channelId: i })) }] };
+  for (const m of [586, 587, 588]) await MOD.__test.destAddRun(env, now(m), add[0]);
+  ok('ktsm: added once with one ✅', world.posts === 1 && sent.length === 1 && sent[0].startsWith('✅ Turned KTSM on'), { posts: world.posts, sent });
+  // The 8:15 still streaming (extended): waits quietly, then one ⚠️ at 9:49.
+  env = mkEnv(); sent = []; world = { topics: { status: fresh(3000), alerts: [] }, channels: chans, upcoming: [], inprog: [{ id: 'rtmp', title: 't', destinations: [1, 2, 3].map(i => ({ id: 'd' + i, channelId: i })) }] };
+  for (const m of [586, 587, 588, 589]) await MOD.__test.destAddRun(env, now(m), add[0]);
+  ok('ktsm: never added during the 8:15 stream; one ⚠️ at 9:49', !world.posts && sent.length === 1 && sent[0].includes('still streaming'), { posts: world.posts, sent });
+  // Restream refuses: one ⚠️ at 9:49 with the reason.
+  env = mkEnv(); sent = []; world = { topics: { status: fresh(3000), alerts: [] }, channels: chans, addFail: true, upcoming: [{ id: 'rtmp', title: 't', destinations: [1, 2, 3].map(i => ({ id: 'd' + i, channelId: i })) }] };
+  for (const m of [586, 587, 588, 589]) await MOD.__test.destAddRun(env, now(m), add[0]);
+  ok('ktsm: refused → one ⚠️ with the reason', sent.length === 1 && sent[0].includes('403'), sent);
+  // A normal Sunday: no turn-on step (the setup turns KTSM on for the 9:00).
+  const p2 = MOD.__test.plan(T('2026-12-27T09:00:00-07:00'), ks);
+  ok('ktsm: none on a normal Sunday', !p2.DEST_CHECKS.some(c => c.add));
   MOD.__test.plan(T('2026-12-22T12:00:00-07:00'), sched); }
 Date.now = RD; console.log(fails ? fails + ' FAILED' : 'all passed'); process.exit(fails ? 1 : 0);

@@ -27,7 +27,8 @@
   function valid(s) { return s && Array.isArray(s.weekly) && s.weekly.length > 0; }
 
   // Every service on a date (YYYY-MM-DD), sorted by start. Each has: key, label, short ("Sun 9:00"), date, day,
-  // start, end, liveCheck (minutes after midnight), spanish, ktsm, replay, oneOff, last (last live service that day).
+  // start, end, liveCheck (minutes after midnight), spanish, ktsm, replay, oneOff, last (last live service that day),
+  // ktsmAt (only for a KTSM service after an earlier one: the minute the worker turns KTSM on).
   function servicesOn(sched, date) {
     if (!valid(sched)) sched = FALLBACK;
     var day = weekday(date), out = [];
@@ -43,6 +44,9 @@
     out.sort(function (a, b) { return a.start - b.start; });
     var lives = out.filter(function (s) { return !s.replay; });
     if (lives.length) lives[lives.length - 1].last = true;
+    // KTSM on a later service (Dec 20: the 10:00, not the 8:15): the setup can't turn it on the day before, or KTSM
+    // would carry the earlier service too, so the cloud worker turns it on the minute after the service before it ends.
+    lives.forEach(function (s, i) { if (s.ktsm && i > 0) s.ktsmAt = lives[i - 1].end + 1; });
     return out;
   }
   function make(x, date, day, oneOff) {
@@ -59,10 +63,12 @@
       [s.start, 'Service time', 'Replay is on air', 'restream'],
       [s.end, 'Replay ends', 'Turn Restream destinations off afterward', 'restream']
     ];
-    var t = [
+    var t = s.ktsmAt ? [[s.ktsmAt, 'KTSM on', 'The cloud worker turns KTSM on in Restream, after the service before ends', 'worker']] : [];
+    t.push(
       [s.start - 30, 'Health check', 'Encoders connected, Restream destinations on, disk space', 'companion'],
       [s.start - 10, 'Go live', 'ATEM streams, OBS records; OBS backup streams a minute later', 'companion']
-    ];
+    );
+    t.sort(function (a, b) { return a[0] - b[0]; });
     if (s.spanish) t.push([s.start - 8, 'Spanish go live', 'Reload the Restream pull, Spanish stream starts at ' + clock(s.start - 5), 'companion']);
     t.push([s.liveCheck, 'Live check', 'Everything streaming and recording', 'companion']);
     t.push([s.end, 'End', s.spanish ? 'Fade to still, stop everything' : 'Fade to still, stop streaming and recording', 'companion']);

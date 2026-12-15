@@ -355,18 +355,25 @@ function plan(ts) {
   const date = denverDate(ts), day = S.weekday(date), sched = SCHED || S.FALLBACK;
   TODAY = S.servicesOn(sched, date);
   const live = TODAY.filter(s => !s.replay);
-  SERVICES = live.map(s => ({ day, start: s.start, end: s.end, label: s.short, key: s.key, spanish: s.spanish, ktsm: s.ktsm, last: s.last, liveCheck: s.liveCheck, full: s.label }));
+  SERVICES = live.map(s => ({ day, start: s.start, end: s.end, label: s.short, key: s.key, spanish: s.spanish, ktsm: s.ktsm, ktsmAt: s.ktsmAt, last: s.last, liveCheck: s.liveCheck, full: s.label }));
   YT_WINDOWS = TODAY.map(s => [day, s.start - 10, s.end]);
   YT_CHECKS = TODAY.map(s => ({ day, min: (s.replay ? s.start : s.liveCheck) + 2, label: s.replay ? s.short + ' replay' : s.short }));
   DEST_CHECKS = [];
   for (const s of live) {
     const on = { YouTube: YT, Facebook: FB, Subsplash: SUB };
     if (s.ktsm) on.KTSM = KTSM;
-    DEST_CHECKS.push({ day, min: s.start - 30, label: s.short, pre: S.clock(s.start - 10), on });
+    // KTSM on a later service: the worker adds it between services (ktsmAt until the minute before Go Live), so the
+    // T-30 reminder leaves it out; the live check at service time still expects it.
+    const pre = s.ktsmAt ? { YouTube: YT, Facebook: FB, Subsplash: SUB } : on;
+    if (s.ktsmAt) DEST_CHECKS.push({ day, min: s.ktsmAt, until: s.start - 11, alertAt: s.start - 11, label: s.short, add: { KTSM } });
+    DEST_CHECKS.push({ day, min: s.start - 30, label: s.short, pre: S.clock(s.start - 10), on: pre });
     DEST_CHECKS.push({ day, min: s.liveCheck, label: s.short, on });
     if (s.ktsm && !s.last) DEST_CHECKS.push({ day, min: s.end + 2, alertAt: s.end + 5, until: s.end + 9, label: s.short, off: { KTSM }, remove: 'listed' });
     if (s.last) DEST_CHECKS.push({ day, min: s.end + 10, until: s.end + 20, label: s.oneOff ? s.label : S.DAY_NAMES[day], off: { YouTube: YT, Facebook: FB, Subsplash: SUB, KTSM }, remove: 'all' });
   }
+  // TEMP live test of the KTSM turn-on (removed right after): Tue Dec 15, on 11:20 → off 11:26, idle draft stream.
+  if (date === '2026-12-15') { DEST_CHECKS.push({ day, min: 680, until: 683, alertAt: 683, label: 'Test of the KTSM turn-on', add: { KTSM } });
+    DEST_CHECKS.push({ day, min: 686, until: 690, alertAt: 688, label: 'Test of the KTSM turn-on', off: { KTSM }, remove: 'listed' }); }
   const r = S.restartReminder(sched, date);
   RESTART_REMINDERS = r ? [{ day, min: r.min, msg: '🔄 Restart the church Mac before ' + (r.when === 'tonight' ? "tonight's " + S.clock(r.service.start) + ' service'
     : r.service.day === 0 ? "Sunday's services" : "tomorrow's " + S.clock(r.service.start) + ' service') + ' (it hasn\'t restarted in {up}). Apple menu → Restart, with "Reopen windows" unchecked.' }] : [];
@@ -599,11 +606,46 @@ async function removeDestinations(env, check) {
 }
 async function checkDestinations(env, ts) {
   const now = denverClock(ts);
-  const check = DEST_CHECKS.find(c => c.day === now.day && now.min >= c.min && now.min <= (c.until || c.min + 3) && applies(c, ts));
+  // A turn-on step wins over a reminder whose window it overlaps.
+  const due = DEST_CHECKS.filter(c => c.day === now.day && now.min >= c.min && now.min <= (c.until || c.min + 3) && applies(c, ts));
+  const check = due.find(c => c.add) || due[0];
   if (!check || !(await env.STATE.get('restream_tokens'))) return 'nothing due';
   // "Should be on" checks run once, retried for 3 minutes if Restream can't be read. Turn-off checks keep their own window.
+  if (check.add) return destAddRun(env, now, check);
   if (!check.remove) return dueOnce(env, 'dest_' + denverDate(ts) + '_' + check.min, now.min, check.min, 3, () => destCheckRun(env, ts, now, check));
   return destCheckRun(env, ts, now, check);
+}
+// Before a later KTSM service: add KTSM to the reusable live stream once the earlier service's stream has stopped.
+// Quiet retries; one ✅ when it's on, one ⚠️ at the last try (the minute before Go Live) if it still isn't.
+async function addDestinations(env, check) {
+  const ev = await readEvent(env);
+  if (!ev) return { added: [], failed: 'no reusable stream found in Restream' };
+  if (ev.live) return { added: [], wait: true };
+  const [r, names] = await Promise.all([rsGet(env, '/v2/user/channel/all'), platformNames(env)]);
+  if (r.status !== 200 || !Array.isArray(r.body)) throw new Error('Restream channel list HTTP ' + r.status);
+  const t = await accessToken(env), added = [];
+  for (const [name, match] of Object.entries(check.add)) {
+    const c = r.body.find(x => match({ name: x.displayName, platform: names[x.streamingPlatformId] || '' }));
+    if (!c) return { added, failed: name + ' not found in Restream' };
+    if (ev.ids.has(String(c.id))) { added.push(name); continue; }
+    const res = await fetch(RS_API + '/v2/user/events/' + ev.id + '/destinations', { method: 'POST', headers: { authorization: 'Bearer ' + t, 'content-type': 'application/json' }, body: JSON.stringify({ channelId: c.id }) });
+    if (res.status === 201 || res.status === 200 || res.status === 409) added.push(name);
+    else return { added, failed: 'Restream said ' + res.status + ' ' + (await res.text()).slice(0, 120) };
+  }
+  return { added };
+}
+async function destAddRun(env, now, check) {
+  const names = Object.keys(check.add);
+  const offNow = () => readChannels(env).then(ch => names.filter(n => !ch.some(c => check.add[n](c) && c.enabled)));
+  if (!(await offNow()).length) return 'ok';
+  const res = await addDestinations(env, check).catch(e => ({ added: [], failed: String(e.message || e) }));
+  const still = await offNow();
+  if (!still.length) { await notify(`✅ Turned ${names.join(', ')} on in Restream for ${check.label}.`, 'restream,destinations'); return 'added'; }
+  if (now.min !== check.alertAt) return res.wait ? 'waiting for the earlier stream to stop' : 'retrying';
+  const why = res.wait ? 'the earlier service is still streaming, so turning it on now would send that service too'
+    : res.failed ? 'I couldn\'t turn it on: ' + res.failed : 'it still shows as off';
+  await notify(`⚠️ ${check.label}: ${still.join(', ')} is off in Restream (${why}). Turn it on before Go Live at ${S.clock(check.alertAt + 1)}, once the earlier stream has stopped.`, 'restream,destinations');
+  return 'alerted';
 }
 async function destCheckRun(env, ts, now, check) {
   let problems = destProblems(check, await readChannels(env));
@@ -1873,7 +1915,7 @@ export default {
     const json = (o, age) => new Response(JSON.stringify(o), { headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json', 'cache-control': 'public, max-age=' + (age || 30) } });
     if (path === '/feed') return json(await feedInfo(env));
     if (path === '/chat') return chatRoute(req, env, ctx);
-    if (path === '/schedule/today') return json({ date: denverDate(Date.now()), services: TODAY, checks: { destinations: DEST_CHECKS.map(c => ({ min: c.min, until: c.until, label: c.label, pre: c.pre, on: Object.keys(c.on || {}), off: Object.keys(c.off || {}) })), youtube: YT_CHECKS, restart: RESTART_REMINDERS } }, 60);
+    if (path === '/schedule/today') return json({ date: denverDate(Date.now()), services: TODAY, checks: { destinations: DEST_CHECKS.map(c => ({ min: c.min, until: c.until, label: c.label, pre: c.pre, on: Object.keys(c.on || {}), off: Object.keys(c.off || {}), add: Object.keys(c.add || {}) })), youtube: YT_CHECKS, restart: RESTART_REMINDERS } }, 60);
     if (path === '/setup/check') {
       // Dry run of the day-before check (sends nothing). ?date=YYYY-MM-DD, default tomorrow. The last scheduled result is under "last".
       const d = new URL(req.url).searchParams.get('date') || S.addDays(denverDate(Date.now()), 1);
@@ -1920,4 +1962,4 @@ export default {
 };
 
 // For local tests only (not a route): today's plan for a given time.
-export const __test = { replayState: (...a) => replayState(...a), replayFor: (...a) => replayFor(...a), resetDone: () => DONE.clear(), plan: (ts, sched) => { SCHED = sched || SCHED; plan(ts); return { SERVICES, YT_WINDOWS, YT_CHECKS, DEST_CHECKS, RESTART_REMINDERS, TODAY }; } };
+export const __test = { destAddRun: (...a) => destAddRun(...a), replayState: (...a) => replayState(...a), replayFor: (...a) => replayFor(...a), resetDone: () => DONE.clear(), plan: (ts, sched) => { SCHED = sched || SCHED; plan(ts); return { SERVICES, YT_WINDOWS, YT_CHECKS, DEST_CHECKS, RESTART_REMINDERS, TODAY }; } };
