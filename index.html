@@ -559,7 +559,9 @@
 
   function activeService() {
     var n = nowDenver(), m = n.sec / 60;
-    var cur = SERVICES.find(function (s) { return s.day === n.day && m >= s.steps[0][0] - 30 && m < s.end + 30 && occurs(s, 0); });
+    var near = SERVICES.filter(function (s) { return s.day === n.day && m >= s.steps[0][0] - 30 && m < s.end + 30 && occurs(s, 0); }).sort(function (x, y) { return x.start - y.start; });
+    // Back-to-back services: once one has ended and its stream is off, the next one is the active service.
+    var cur = inServiceWindow() || near.filter(function (s) { return m < s.end; })[0] || near[near.length - 1];
     if (cur) return { s: cur, daysAway: 0, current: true };
     return nextAfter(null);
   }
@@ -579,7 +581,9 @@
   }
   function inServiceWindow() {
     var n = nowDenver(), m = n.sec / 60;
-    var ext = extendedUntil() ? 90 : 5;
+    // After the scheduled end the card stays on that service only while it is still stopping (stream live) or was
+    // extended; once it's off, it moves straight to the next service (holiday services run back to back).
+    var ext = extendedUntil() ? 90 : (lastStatus && String(lastStatus.live) === '1' ? 5 : 0);
     return SERVICES.find(function (s) { return s.day === n.day && m >= s.start - 10 && m < s.end + ext && occurs(s, 0); }) || null;
   }
   // Companion's Extend button: before the scheduled end, extend_min holds the minutes added; once the scheduled end
@@ -1602,6 +1606,7 @@
     if (problemsNow.length) { c = 'warn'; html = (on ? 'You’re live. ' : 'Heads up. ') + '<em>' + (problemsNow.length === 1 ? esc(subjectOf(problemsNow[0])) + ' a look.' : problemsNow.length + ' things need a look.') + '</em>'; }
     else if (on) { c = 'live'; html = 'You’re live. <em>Everything looks good.</em>'; }
     else if (win && win.replay) html = 'The replay is on. <em>Nothing needs you.</em>';
+    else if (lw && svc.day === n.day && m >= svc.end) html = 'Service is over. <em>Nothing needs you.</em>';
     else if (lw) html = 'Almost time. <em>Everything is ready.</em>';
     else if (items.length && left) { c = 'warn'; html = esc(day) + ' is almost ready. <em>' + left + (left === 1 ? ' step' : ' steps') + ' to go.</em>'; }
     else if (items.length) html = 'All set for ' + esc(day) + '. <em>Everything is ready.</em>';
