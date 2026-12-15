@@ -1082,7 +1082,7 @@ async function prepPending(env) {
     const wait = sharedAfter(date) || (await env.STATE.get('deferred_off') ? Date.now() + 15 * 60000 : 0);
     out.push({ date, sid: sub.sid, kind: sub.kind, title: sub.title, series: sub.series, part: sub.part,
       streamTitle: '#ChurchOnline | ' + sub.title + ' | Abundant Church', description: sub.description || '',
-      services: svcs.map(x => ({ key: x.key, label: x.label, start: x.start, end: x.end, spanish: !!x.spanish, ktsm: !!x.ktsm })),
+      services: svcs.map(x => ({ key: x.key, label: x.label, start: x.start, end: x.end, spanish: !!x.spanish, ktsm: !!x.ktsm && !x.ktsmAt })), // a later KTSM service is turned on by the worker (ktsmAt), never by the setup
       outline: sub.outline || null, buildOutline: needOutline, outlineHtml: draft ? draft.outline_html : null,
       spanishKey: sp ? sp.key : null, spanishLink: esLink, todo, done: st,
       updates: sub.updates || [], replays: replayFor(date),
