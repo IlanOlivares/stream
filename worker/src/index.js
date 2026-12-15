@@ -371,9 +371,6 @@ function plan(ts) {
     if (s.ktsm && !s.last) DEST_CHECKS.push({ day, min: s.end + 2, alertAt: s.end + 5, until: s.end + 9, label: s.short, off: { KTSM }, remove: 'listed' });
     if (s.last) DEST_CHECKS.push({ day, min: s.end + 10, until: s.end + 20, label: s.oneOff ? s.label : S.DAY_NAMES[day], off: { YouTube: YT, Facebook: FB, Subsplash: SUB, KTSM }, remove: 'all' });
   }
-  // TEMP live test of the KTSM turn-on (removed right after): Tue Dec 15, on 11:20 → off 11:26, idle draft stream.
-  if (date === '2026-12-15') { DEST_CHECKS.push({ day, min: 680, until: 683, alertAt: 683, label: 'Test of the KTSM turn-on', add: { KTSM } });
-    DEST_CHECKS.push({ day, min: 686, until: 690, alertAt: 688, label: 'Test of the KTSM turn-on', off: { KTSM }, remove: 'listed' }); }
   const r = S.restartReminder(sched, date);
   RESTART_REMINDERS = r ? [{ day, min: r.min, msg: '🔄 Restart the church Mac before ' + (r.when === 'tonight' ? "tonight's " + S.clock(r.service.start) + ' service'
     : r.service.day === 0 ? "Sunday's services" : "tomorrow's " + S.clock(r.service.start) + ' service') + ' (it hasn\'t restarted in {up}). Apple menu → Restart, with "Reopen windows" unchecked.' }] : [];
