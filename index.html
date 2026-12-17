@@ -272,6 +272,10 @@
   .hrow .sub { color: var(--ink-2); font-size: 14px; margin-top: 2px; }
   .hrow .meta { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; font-size: 13px; color: var(--ink-3); } .hrow .meta b { color: var(--ink); font-weight: 600; }
   .health.old .hrow { opacity: .55; }
+  .hrow .fname { overflow-wrap: anywhere; }
+  .fbar { height: 6px; margin-top: 9px; border-radius: 999px; background: var(--soft); overflow: hidden; }
+  .fbar i { display: block; height: 100%; border-radius: inherit; background: var(--mint); transition: width .6s ease; }
+  .hrow.bad .fbar i { background: var(--sun); }
   .chart { position: relative; } .chart svg { display: block; width: 100%; height: auto; }
   .chart .tip { position: absolute; pointer-events: none; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 5px 9px; font-size: 12.5px; white-space: nowrap; display: none; z-index: 2; }
   .chart .lg { display: flex; gap: 10px; font-size: 13px; color: var(--ink-2); margin-bottom: 6px; }
@@ -412,6 +416,10 @@
       <section class="card full" aria-labelledby="h-signal">
         <h2 id="h-signal">Signal</h2>
         <div class="map" id="map" role="img" aria-label="Signal map"></div>
+      </section>
+      <section class="card full" id="s-files" aria-labelledby="h-files" hidden>
+        <h2 id="h-files">Files</h2>
+        <div class="health" id="files"></div>
       </section>
       <section class="card full" id="s-watch" aria-label="Preview" hidden>
         <h2>Preview</h2>
@@ -1282,6 +1290,37 @@
     if (!on || document.hidden) return;
     fetch(WORKER + '/chat', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(renderChat).catch(function () {});
   }
+  // File transfers on the Mac Mini (HyperDeck copies, Subsplash uploads), reported to the worker's /files.
+  // A card shows while one runs and for a day after; it stays hidden when nothing has happened.
+  var FILES = null, FILE_JOBS = [['pull', 'HyperDeck Copy', 'Copied'], ['upload', 'Subsplash Upload', 'Uploaded']];
+  function gbs(n) { n = Number(n) || 0; return n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round(n / 1e6)) + ' MB'; }
+  function dayOf(ts) { return new Date(ts * 1000).toLocaleDateString('en-US', { timeZone: TZ, weekday: 'short', month: 'short', day: 'numeric' }); }
+  function whenTs(ts) { return (dayOf(ts) === dayOf(Date.now() / 1000) ? '' : dayOf(ts).split(',')[0] + ' ') + fmtTs(ts); }
+  function renderFiles() {
+    var box = $('files'); if (!box) return;
+    var now = Date.now() / 1000, out = '';
+    FILE_JOBS.forEach(function (j) {
+      var r = FILES && FILES[j[0]]; if (!r || !r.name) return;
+      var running = r.state === 'running', quiet = running && now - r.at > 15 * 60, failed = r.state === 'failed';
+      if (!running && now - (r.finished || r.at) > 24 * 3600) return;
+      var pct = r.size ? Math.min(100, Math.floor(r.done / r.size * 100)) : 0;
+      var state = quiet ? 'No Update' : failed ? 'Failed' : running ? (j[0] === 'pull' ? pct + '%' : 'Uploading') : j[2];
+      var meta = [running && j[0] === 'pull' ? gbs(r.done) + ' of ' + gbs(r.size) : gbs(r.size),
+        running ? 'Started ' + whenTs(r.started || r.at) : (failed ? 'Failed ' : j[2] + ' ') + whenTs(r.finished || r.at)];
+      if (quiet) meta.push('Last update ' + ago(r.at));
+      if (r.folder) meta.push(r.folder);
+      out += '<div class="hrow' + (quiet || failed ? ' bad' : running ? '' : ' on') + '"><div class="top"><span class="lbl">' + esc(j[1]) + '</span><span class="state">' + esc(state) + '</span></div>' +
+        '<div class="sub fname">' + esc(r.name + (failed && r.note ? '. ' + r.note : '')) + '</div>' +
+        (running && j[0] === 'pull' ? '<div class="fbar" role="progressbar" aria-label="Copied" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100"><i style="width:' + pct + '%"></i></div>' : '') +
+        '<div class="meta">' + meta.map(function (m) { return '<span>' + esc(m) + '</span>'; }).join('') + '</div></div>';
+    });
+    box.innerHTML = out; $('s-files').hidden = !out;
+  }
+  function loadFiles() {
+    if (document.hidden && FILES) return;
+    fetch(WORKER + '/files', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (j) { FILES = j; renderFiles(); }).catch(function () {});
+  }
+  loadFiles(); setInterval(loadFiles, 60000); document.addEventListener('visibilitychange', loadFiles);
   function renderChat(j) {
     var list = $('chat-l'), e = $('chat-e');
     if (!j || !j.ok) { if (!list.children.length) e.textContent = j && j.needsPermission ? 'The chat needs Restream\u2019s chat permission.' : 'Can\u2019t read the chat right now.'; return; }
