@@ -227,15 +227,12 @@ async function chatRoute(req, env, ctx) {
   const cache = caches.default, key = new Request(new URL('/chat' + (last ? '?last=1' : ''), req.url).toString());
   const hit = await cache.match(key); if (hit) return hit;
   let body;
-  CHAT_KEYS = new URL(req.url).searchParams.get('keys') === '1';
-  if (CHAT_KEYS) { try { return new Response(JSON.stringify(await readChat(env, true)), { headers: cors }); } catch (e) { return new Response(JSON.stringify({ ok: false, error: String(e.message || e) }), { headers: cors }); } }
   try { body = await readChat(env, last); } catch (e) { body = { ok: false, error: String(e.message || e).slice(0, 200) }; }
   body.t = Math.floor(Date.now() / 1000);
   const res = new Response(JSON.stringify(body), { headers: cors });
   ctx.waitUntil(cache.put(key, res.clone()));
   return res;
 }
-let CHAT_KEYS = false;
 async function readChat(env, last) {
   let ev = null;
   if (last) {
@@ -260,9 +257,6 @@ async function readChat(env, last) {
     out = out.concat(r.body.messages || []);
     path = r.body.nextPageToken ? '/v2/user/events/' + ev.id + '/chat/history?pageSize=1000&pageToken=' + encodeURIComponent(r.body.nextPageToken) : null;
   }
-  // TEMPORARY (Dec 17): which fields Restream sends, to look for a real display name. Values masked. Remove after the check.
-  if (CHAT_KEYS) { const f = out.find(m => m && m.text) || {}; const mask = v => typeof v === 'string' ? v.slice(0, 3) + '…(' + v.length + ')' : (v && typeof v === 'object' ? '{' + Object.keys(v).join(',') + '}' : typeof v);
-    return { ok: true, count: out.length, fields: Object.fromEntries(Object.entries(f).filter(([k]) => k !== 'text').map(([k, v]) => [k, mask(v)])) }; }
   const messages = out.filter(m => m && m.text).slice(-150).map(m => ({ t: Math.floor(Date.parse(m.timestamp) / 1000) || 0,
     platform: String(m.platform || ''), author: String(m.author || '').slice(0, 80), text: String(m.text).slice(0, 500) }));
   return { ok: true, live: !last, title: ev.title || '', messages };
