@@ -1,0 +1,8 @@
+# Which HyperDeck recording to copy on special days. One line per day:  date  time of the service (24-hour), or "skip".
+# Without a line: Wednesday's 6:30 pm recording at 10:00 pm, and Sunday's 10:45 am recording at 3:00 pm.
+# A listed day is copied at 3:00 pm on a Sunday, otherwise at 10:00 pm.
+2026-12-20  10:00
+2026-12-23  skip
+2026-12-24  18:00
+2026-12-30  skip
+2026-12-31  19:00

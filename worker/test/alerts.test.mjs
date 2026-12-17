@@ -179,4 +179,27 @@ let fails = 0; const ok = (name, cond, extra) => { if (!cond) fails++; console.l
   const p2 = MOD.__test.plan(T('2026-12-27T09:00:00-07:00'), ks);
   ok('ktsm: none on a normal Sunday', !p2.DEST_CHECKS.some(c => c.add));
   MOD.__test.plan(T('2026-12-22T12:00:00-07:00'), sched); }
+// File transfers: route auth, one message per finished transfer, stall warning once, reporting again.
+{ const env = mkEnv(); env.FILES_TOKEN = 'tok'; sent = []; world = { topics: { status: fresh(3000), alerts: [] } };
+  const post = (b, auth = 'Bearer tok') => W.fetch(new Request('https://w.example/files', { method: 'POST', headers: { authorization: auth }, body: JSON.stringify(b) }), env, { waitUntil() {} });
+  at('2026-12-16T22:00:30-07:00');
+  ok('files: wrong token refused', (await post({ job: 'pull', state: 'running', name: 'a.mp4' }, 'Bearer nope')).status === 401);
+  const base = { job: 'pull', name: 'HyperDeck_2612161825_0215.mp4', size: 19457034370, folder: 'CHRISTMAS AT ABUNDANT' };
+  ok('files: running accepted', (await post({ ...base, state: 'running', done: 1e9 })).status === 200);
+  ok('files: running sends nothing', sent.length === 0, sent);
+  let g = await (await W.fetch(new Request('https://w.example/files'), env, { waitUntil() {} })).json();
+  ok('files: GET shows the running pull', g.pull && g.pull.state === 'running' && g.pull.done === 1e9 && g.pull.started === T('2026-12-16T22:00:30-07:00') / 1000, g);
+  // No report for 16 min → one warning, not repeated.
+  for (const m of ['22:07', '22:12', '22:17', '22:22']) { at(`2026-12-16T${m}:10-07:00`); await run(env, `2026-12-16T${m}:00-07:00`); }
+  ok('files: one stall warning', sent.filter(m => m.includes('stopped reporting')).length === 1, sent);
+  at('2026-12-16T22:23:00-07:00'); await post({ ...base, state: 'running', done: 9e9 });
+  ok('files: "reporting again" once it resumes', sent.filter(m => m.includes('reporting again')).length === 1, sent);
+  g = await (await W.fetch(new Request('https://w.example/files'), env, { waitUntil() {} })).json();
+  ok('files: start time kept while running', g.pull.started === T('2026-12-16T22:00:30-07:00') / 1000, g.pull);
+  at('2026-12-16T23:00:00-07:00'); await post({ ...base, state: 'done' }); await post({ ...base, state: 'done' });
+  ok('files: finished → one 📥 message', sent.filter(m => m.startsWith('📥')).length === 1 && sent.some(m => m.includes('19.5 GB')), sent);
+  await post({ job: 'upload', state: 'failed', name: 'I WILL RESTORE - PART 7.mov', size: 9e9, note: 'Transmit not running' });
+  ok('files: failure → ⚠️', sent.some(m => m.startsWith('⚠️ Subsplash upload failed') && m.includes('Transmit not running')), sent);
+  ok('files: bad body refused', (await post({ job: 'x', state: 'done' })).status === 400);
+  const env2 = mkEnv(); ok('files: no token set → 503', (await W.fetch(new Request('https://w.example/files', { method: 'POST', body: '{}' }), env2, { waitUntil() {} })).status === 503); }
 Date.now = RD; console.log(fails ? fails + ' FAILED' : 'all passed'); process.exit(fails ? 1 : 0);

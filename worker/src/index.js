@@ -227,12 +227,15 @@ async function chatRoute(req, env, ctx) {
   const cache = caches.default, key = new Request(new URL('/chat' + (last ? '?last=1' : ''), req.url).toString());
   const hit = await cache.match(key); if (hit) return hit;
   let body;
+  CHAT_KEYS = new URL(req.url).searchParams.get('keys') === '1';
+  if (CHAT_KEYS) { try { return new Response(JSON.stringify(await readChat(env, true)), { headers: cors }); } catch (e) { return new Response(JSON.stringify({ ok: false, error: String(e.message || e) }), { headers: cors }); } }
   try { body = await readChat(env, last); } catch (e) { body = { ok: false, error: String(e.message || e).slice(0, 200) }; }
   body.t = Math.floor(Date.now() / 1000);
   const res = new Response(JSON.stringify(body), { headers: cors });
   ctx.waitUntil(cache.put(key, res.clone()));
   return res;
 }
+let CHAT_KEYS = false;
 async function readChat(env, last) {
   let ev = null;
   if (last) {
@@ -257,9 +260,65 @@ async function readChat(env, last) {
     out = out.concat(r.body.messages || []);
     path = r.body.nextPageToken ? '/v2/user/events/' + ev.id + '/chat/history?pageSize=1000&pageToken=' + encodeURIComponent(r.body.nextPageToken) : null;
   }
+  // TEMPORARY (Dec 17): which fields Restream sends, to look for a real display name. Values masked. Remove after the check.
+  if (CHAT_KEYS) { const f = out.find(m => m && m.text) || {}; const mask = v => typeof v === 'string' ? v.slice(0, 3) + '…(' + v.length + ')' : (v && typeof v === 'object' ? '{' + Object.keys(v).join(',') + '}' : typeof v);
+    return { ok: true, count: out.length, fields: Object.fromEntries(Object.entries(f).filter(([k]) => k !== 'text').map(([k, v]) => [k, mask(v)])) }; }
   const messages = out.filter(m => m && m.text).slice(-150).map(m => ({ t: Math.floor(Date.parse(m.timestamp) / 1000) || 0,
     platform: String(m.platform || ''), author: String(m.author || '').slice(0, 80), text: String(m.text).slice(0, 500) }));
   return { ok: true, live: !last, title: ev.title || '', messages };
+}
+
+// ---------- File transfers on the Mac Mini (HyperDeck copies and Subsplash uploads) ----------
+// The Mac Mini's uploader (Desktop › Subsplash › _uploader) POSTs { job: 'pull'|'upload', state: 'running'|'done'|'failed',
+// name, size, done, folder } here about every 2 minutes while a transfer runs, with the FILES_TOKEN secret that Ilan
+// copied into Cloudflare. The worker keeps the latest of each job; the dashboard reads GET /files. A finished or failed
+// transfer sends one message; a running one that stops reporting for 15 min sends one warning.
+const FILE_JOBS = { pull: 'HyperDeck copy', upload: 'Subsplash upload' };
+const FILES_STALL_MIN = 15;
+function gb(n) { n = Number(n) || 0; return n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round(n / 1e6)) + ' MB'; }
+async function filesRoute(req, env) {
+  const cors = { 'access-control-allow-origin': '*', 'content-type': 'application/json', 'cache-control': 'no-store' };
+  if (req.method === 'GET') return new Response(JSON.stringify({ now: Math.floor(Date.now() / 1000), ...JSON.parse(await env.STATE.get('files') || '{}') }), { headers: cors });
+  if (req.method !== 'POST') return new Response('{"ok":false}', { status: 405, headers: cors });
+  if (!env.FILES_TOKEN) return new Response('{"ok":false,"error":"FILES_TOKEN is not set in Cloudflare"}', { status: 503, headers: cors });
+  if ((req.headers.get('authorization') || '') !== 'Bearer ' + env.FILES_TOKEN) return new Response('{"ok":false}', { status: 401, headers: cors });
+  let b; try { b = await req.json(); } catch (e) { return new Response('{"ok":false,"error":"bad JSON"}', { status: 400, headers: cors }); }
+  const out = await filesUpdate(env, b, Math.floor(Date.now() / 1000));
+  return new Response(JSON.stringify(out), { status: out.ok ? 200 : 400, headers: cors });
+}
+async function filesUpdate(env, b, now) {
+  if (!b || !FILE_JOBS[b.job] || !['running', 'done', 'failed'].includes(b.state)) return { ok: false, error: 'job or state missing' };
+  const all = JSON.parse(await env.STATE.get('files') || '{}');
+  const prev = all[b.job] || {};
+  const name = String(b.name || '').slice(0, 160);
+  const same = prev.name === name;
+  const rec = { state: b.state, name, folder: String(b.folder || '').slice(0, 80), size: Math.max(0, Number(b.size) || 0),
+    done: Math.max(0, Number(b.done) || 0), started: same && prev.started && prev.state === 'running' ? prev.started : (b.state === 'running' ? now : (same && prev.started) || now), at: now };
+  if (b.state !== 'running') { rec.finished = now; rec.done = rec.size || rec.done; if (b.state === 'failed') rec.note = String(b.note || '').slice(0, 200); }
+  const wasStalled = same && prev.stalled && prev.state === 'running';
+  // Repeat reports of an already finished transfer are ignored, so a retry from the Mac never sends a second message.
+  if (same && prev.state === b.state && b.state !== 'running') return { ok: true, repeat: true };
+  all[b.job] = rec;
+  await env.STATE.put('files', JSON.stringify(all));
+  const where = rec.folder ? ` (${rec.folder})` : '';
+  if (b.state === 'done') await notify(b.job === 'pull'
+    ? `📥 HyperDeck copy finished: ${name}, ${gb(rec.size)}, is on the Mac Mini${where}.`
+    : `☁️ Uploaded to Subsplash: ${name}, ${gb(rec.size)}. It's a draft until it's filled in and published, and ready for the YouTube upload too.`, 'files');
+  else if (b.state === 'failed') await notify(`⚠️ ${FILE_JOBS[b.job]} failed: ${name}${rec.note ? '. ' + rec.note : ''}`, 'files,warning');
+  else if (wasStalled) await notify(`✅ ${FILE_JOBS[b.job]} is reporting again: ${name}.`, 'files');
+  return { ok: true };
+}
+async function checkFilesStall(env, ts) {
+  const raw = await env.STATE.get('files'); if (!raw) return 'nothing running';
+  const all = JSON.parse(raw), now = Math.floor(ts / 1000); let changed = false;
+  for (const job of Object.keys(FILE_JOBS)) {
+    const r = all[job];
+    if (!r || r.state !== 'running' || r.stalled || now - r.at < FILES_STALL_MIN * 60) continue;
+    r.stalled = true; changed = true;
+    await notify(`⚠️ ${FILE_JOBS[job]} stopped reporting: ${r.name} (last update ${Math.round((now - r.at) / 60)} min ago). The Mac Mini may be asleep or offline.`, 'files,warning');
+  }
+  if (changed) await env.STATE.put('files', JSON.stringify(all));
+  return changed ? 'warned' : 'ok';
 }
 
 // ---------- Restream destination status ----------
@@ -1852,6 +1911,7 @@ export default {
     jobs.push(checkHealthArrived(env, ts));
     if (env.STATE) jobs.push(checkSetup(env, ts), checkNotes(env, ts), checkReplay(env, ts));
     if (env.STATE && env.YT_CLIENT_ID) jobs.push(checkSpanishCreate(env, ts), checkArchives(env, ts));
+    if (env.STATE && min % 5 === 2) jobs.push(checkFilesStall(env, ts));
     if (min % 5 === 0) jobs.push(checkHeartbeat(false).then(
       // Record the result hourly, or whenever it acted (saves KV writes: the free plan allows 1,000 a day).
       r => env.STATE && (min === 0 || r.action !== 'none') && env.STATE.put('hb_last', JSON.stringify({ at: new Date().toISOString(), ok: true, action: r.action })),
@@ -1912,6 +1972,7 @@ export default {
     const json = (o, age) => new Response(JSON.stringify(o), { headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json', 'cache-control': 'public, max-age=' + (age || 30) } });
     if (path === '/feed') return json(await feedInfo(env));
     if (path === '/chat') return chatRoute(req, env, ctx);
+    if (path === '/files') return filesRoute(req, env);
     if (path === '/schedule/today') return json({ date: denverDate(Date.now()), services: TODAY, checks: { destinations: DEST_CHECKS.map(c => ({ min: c.min, until: c.until, label: c.label, pre: c.pre, on: Object.keys(c.on || {}), off: Object.keys(c.off || {}), add: Object.keys(c.add || {}) })), youtube: YT_CHECKS, restart: RESTART_REMINDERS } }, 60);
     if (path === '/setup/check') {
       // Dry run of the day-before check (sends nothing). ?date=YYYY-MM-DD, default tomorrow. The last scheduled result is under "last".
@@ -1959,4 +2020,4 @@ export default {
 };
 
 // For local tests only (not a route): today's plan for a given time.
-export const __test = { destAddRun: (...a) => destAddRun(...a), replayState: (...a) => replayState(...a), replayFor: (...a) => replayFor(...a), resetDone: () => DONE.clear(), plan: (ts, sched) => { SCHED = sched || SCHED; plan(ts); return { SERVICES, YT_WINDOWS, YT_CHECKS, DEST_CHECKS, RESTART_REMINDERS, TODAY }; } };
+export const __test = { filesUpdate: (...a) => filesUpdate(...a), checkFilesStall: (...a) => checkFilesStall(...a), destAddRun: (...a) => destAddRun(...a), replayState: (...a) => replayState(...a), replayFor: (...a) => replayFor(...a), resetDone: () => DONE.clear(), plan: (ts, sched) => { SCHED = sched || SCHED; plan(ts); return { SERVICES, YT_WINDOWS, YT_CHECKS, DEST_CHECKS, RESTART_REMINDERS, TODAY }; } };
