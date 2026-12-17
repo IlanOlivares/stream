@@ -533,6 +533,8 @@
   }
   buildServices();
   // Does service s happen daysAway days from today? Dated entries only on their date; weekly ones unless skipped.
+  // ATEM buffer above this share means the internet isn't keeping up. Around 15% is normal on the church line (Dec 16).
+  var BUF_WARN = 25;
   function occurs(s, daysAway) { var d = denverDateStr(daysAway); return s.only ? s.only === d : !(s.skip || []).includes(d); }
 
   var yt = null, feedDown = false, lastStatus = null, lastStatusTime = 0, alerts = [], prep = null, rs = null, rsTime = 0, rsOkTime = 0;
@@ -635,8 +637,8 @@
     var check = live && !stale, spExpected = win ? !!win.spanish && nowDenver().sec / 60 >= win.start - 2 : false;
     var atemOn = s.atem_stream === true || s.atem_stream === 'true', cache = parseFloat(s.atem_cache) || 0;
     if (s.atem_conn && s.atem_conn !== 'good') setTile('t-atem', 'bad', 'Not connected', 'Companion can\'t reach the ATEM');
-    else setTile('t-atem', atemOn ? (cache > 10 ? 'bad' : 'on') : (check ? 'bad' : ''), atemOn ? 'Live' : 'Off',
-      atemOn ? s.atem_time + (cache > 10 ? ', buffer ' + Math.round(cache) + '%: internet not keeping up' : '') : (check ? 'Should be streaming' : 'Primary'));
+    else setTile('t-atem', atemOn ? (cache > BUF_WARN ? 'bad' : 'on') : (check ? 'bad' : ''), atemOn ? 'Live' : 'Off',
+      atemOn ? s.atem_time + (cache > BUF_WARN ? ', buffer ' + Math.round(cache) + '%: internet not keeping up' : '') : (check ? 'Should be streaming' : 'Primary'));
     var obsOn = s.obs_stream && s.obs_stream !== 'Off-Air';
     if (s.obs_conn && s.obs_conn !== 'good') setTile('t-obs', 'bad', 'Not connected', 'Companion can\'t reach OBS');
     else setTile('t-obs', obsOn ? 'on' : (check ? 'bad' : ''), obsOn ? 'Live' : 'Off', obsOn ? s.obs_time + ', ' + (Math.round(s.kbps / 100) / 10) + ' Mbps' : (check ? 'Should be streaming' : 'Backup'));
@@ -819,8 +821,8 @@
       '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Upload rate of the OBS backup stream over the last two and a half hours">' + g + '</svg><div class="tip"></div>';
     var last = pts[pts.length - 1];
     var peak = 0; pts.forEach(function (p) { if (p.cache > peak) peak = p.cache; });
-    text('br-note', last.cache > 10 ? 'ATEM buffer ' + Math.round(last.cache) + '% now: internet not keeping up' : 'ATEM buffer peak ' + Math.round(peak) + '%' + (peak > 10 ? ', briefly behind' : ', fine'));
-    $('br-note').className = 'note' + (last.cache > 10 ? ' stale' : '');
+    text('br-note', last.cache > BUF_WARN ? 'ATEM buffer ' + Math.round(last.cache) + '% now: internet not keeping up' : 'ATEM buffer peak ' + Math.round(peak) + '%' + (peak > BUF_WARN ? ', briefly behind' : ', fine'));
+    $('br-note').className = 'note' + (last.cache > BUF_WARN ? ' stale' : '');
     var svg = box.querySelector('svg'), tip = box.querySelector('.tip'), xl = svg.querySelector('#br-x');
     function hover(ev) {
       var r = svg.getBoundingClientRect(), cx = (ev.touches ? ev.touches[0].clientX : ev.clientX), vx = (cx - r.left) / r.width * W, best = pts[0];
