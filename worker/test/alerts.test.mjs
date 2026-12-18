@@ -202,4 +202,15 @@ let fails = 0; const ok = (name, cond, extra) => { if (!cond) fails++; console.l
   ok('files: failure → ⚠️', sent.some(m => m.startsWith('⚠️ Subsplash upload failed') && m.includes('Transmit not running')), sent);
   ok('files: bad body refused', (await post({ job: 'x', state: 'done' })).status === 400);
   const env2 = mkEnv(); ok('files: no token set → 503', (await W.fetch(new Request('https://w.example/files', { method: 'POST', body: '{}' }), env2, { waitUntil() {} })).status === 503); }
+// Speaker from the info form: private until the day's services are over.
+{ const env = mkEnv(); await env.STATE.put('prep_sub', JSON.stringify({ '2026-12-16': { title: "A Pastor's Gift: Part 3", speaker: 'Pastor Jared Nieman', sid: 'x', setup: {} } }));
+  const get = async () => (await W.fetch(new Request('https://w.example/prep/speaker?date=2026-12-16'), env, { waitUntil() {} })).json();
+  at('2026-12-16T19:30:00-07:00'); let r = await get();
+  ok('speaker: hidden during the service', r.ok && r.ended === false && !('speaker' in r), r);
+  at('2026-12-16T20:20:00-07:00'); r = await get();
+  ok('speaker: hidden until 30 min after the end', r.ended === false, r);
+  at('2026-12-16T20:40:00-07:00'); r = await get();
+  ok('speaker: given after the service', r.ended === true && r.speaker === 'Pastor Jared Nieman', r);
+  const pend = await (await W.fetch(new Request('https://w.example/prep/pending'), env, { waitUntil() {} })).text();
+  ok('speaker: never in /prep/pending', !pend.includes('Nieman'), pend.slice(0, 200)); }
 Date.now = RD; console.log(fails ? fails + ' FAILED' : 'all passed'); process.exit(fails ? 1 : 0);

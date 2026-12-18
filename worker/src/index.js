@@ -1178,6 +1178,9 @@ async function announceReady(env, subs, date, updated) {
 }
 
 // ---------- Weekly info form (/prep/form): the church sends series, part and outline link ----------
+// Who's preaching. Kept private until the day's services are over (never on a live stream); only the on-demand media
+// item uses it, through /prep/speaker.
+const SPEAKERS = ["Pastor Charles Nieman", "Pastor Jared Nieman", "Pastor Shannon Nieman", "Pastor Jimmy Salas", "Pastor Cruz Ramirez"];
 const FORM_DAYS = 14;
 function formDays() {
   const today = denverDate(Date.now()), out = [];
@@ -1321,6 +1324,9 @@ ${env.PREP_CODE ? `<form method="post" action="/prep/submit" id="f" class="stack
 <div class="row" id="series-row"><label class="f">Series<input type="text" name="series" id="series" maxlength="80" placeholder="I Will Restore"></label><label class="f">Part<input type="text" name="part" id="part" inputmode="numeric" pattern="[0-9]{1,2}" maxlength="2" placeholder="5"></label></div>
 <label class="f" id="title-row" hidden>Event name<input type="text" name="title" id="title" maxlength="80" placeholder="Holidazzle"></label>
 <div class="preview-title" id="pt">Stream title: <b id="pt-t">#ChurchOnline | … | Abundant Church</b></div>
+<label class="f">Who's preaching<select name="speaker" id="speaker"><option value="" disabled selected>Choose who's preaching</option>${SPEAKERS.map(n => `<option>${n}</option>`).join('')}<option value="guest">Guest speaker</option><option value="unsure">Not sure yet</option></select></label>
+<label class="f" id="guest-row" hidden>Guest speaker's name<input type="text" name="guest" id="guest" maxlength="60" placeholder="Full name"></label>
+<p class="help">Kept private until the service is over: it only goes on the on-demand video, never the live stream.</p>
 </section>
 
 <section class="card q" id="q4">
@@ -1340,6 +1346,7 @@ ${env.PREP_CODE ? `<form method="post" action="/prep/submit" id="f" class="stack
 (function(){
 var AI=${ai ? 'true' : 'false'},$=function(i){return document.getElementById(i)},F=$('f');
 var code=$('code'),pick=$('pick'),desc=$('desc'),ks=$('k-s'),ko=$('k-o'),se=$('series'),pa=$('part'),ti=$('title');
+var sp=$('speaker'),gu=$('guest');
 var autoDesc='',busy=false,draft=null,unlocked=false,pending=null;
 function st(id,t,cls,spin){var e=$(id);e.className='status'+(cls?' '+cls:'');e.replaceChildren();if(spin){var s=document.createElement('span');s.className='spin';e.appendChild(s);}if(t)e.appendChild(document.createTextNode(t));}
 function src(){var r=F.querySelector('input[name=src]:checked');return r?r.value:'';}
@@ -1352,7 +1359,8 @@ function refresh(){
  var s=src();$('r-subsplash').hidden=s!=='subsplash';$('r-notes').hidden=s!=='notes';$('other').hidden=!(s==='subsplash'&&pick.value==='other');
  $('q1').classList.toggle('done',!!F.querySelector('input[name=date]:checked'));
  $('q2').classList.toggle('done',s==='none'||(s==='subsplash'&&!!pick.value&&(pick.value!=='other'||!!$('outline').value))||(s==='notes'&&(!!draft||!!$('file_id').value)));
- $('q3').classList.toggle('done',streamTitle().indexOf('…')<0);
+ $('guest-row').hidden=sp.value!=='guest';
+ $('q3').classList.toggle('done',streamTitle().indexOf('…')<0&&!!sp.value&&(sp.value!=='guest'||!!gu.value.trim()));
  $('q4').classList.toggle('done',!!desc.value.trim());
  var o=s==='subsplash'?(pick.value==='other'?'the outline link you pasted':(pick.options[pick.selectedIndex]||{}).text):s==='notes'?(draft?'a new outline from the notes':'the notes you uploaded'):s==='none'?'no outline':'';
  $('sum').innerHTML='';var b=document.createElement('b');b.textContent=dayLabel();
@@ -1424,6 +1432,8 @@ F.addEventListener('submit',function(e){
  if(s==='subsplash'&&pick.value==='other'&&!/^https:\\/\\//.test($('outline').value))miss.push('the outline link');
  if(s==='notes'&&!draft&&!$('file_id').value)miss.push('the sermon notes');
  if(ko.checked?!ti.value.trim():(!se.value.trim()||!/^\\d{1,2}$/.test(pa.value.trim())))miss.push(ko.checked?'the event name':'the series and part number');
+ if(!sp.value)miss.push('who is preaching');
+ if(sp.value==='guest'&&!gu.value.trim())miss.push("the guest speaker's name");
  if(miss.length){e.preventDefault();st('st2','Still needed: '+miss.join(', ')+'.','no');return;}
  $('outline_pick').value=s==='subsplash'?pick.value:s==='notes'?(draft?'draft':'none'):'none';
 });
@@ -1433,6 +1443,17 @@ refresh();
 </main>
 <script>if(document.documentElement.classList.contains('in-dash')){var h=document.getElementById('shell');h.hidden=false;var sc=document.createElement('script');sc.src='${PAGES}shell.js';document.body.appendChild(sc)}</script>
 </body></html>`;
+}
+// The day's speaker for the on-demand media item, only once every live service that day has ended (plus 30 minutes,
+// for a service that runs long). Before then it says only that the services haven't ended.
+async function prepSpeaker(env, date) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) return { ok: false, error: 'date=YYYY-MM-DD needed' };
+  const sub = JSON.parse(await env.STATE.get('prep_sub') || '{}')[date];
+  if (!sub) return { ok: false, error: 'no service info for that date (it is kept for 7 days)' };
+  const ends = S.servicesOn(SCHED || S.FALLBACK, date).filter(x => !x.replay).map(x => x.end);
+  const endTs = ends.length ? Date.parse(utcIso(date, Math.max(...ends))) + 30 * 60000 : 0;
+  if (Date.now() < endTs) return { ok: true, date, ended: false };
+  return { ok: true, date, ended: true, title: sub.title, speaker: sub.speaker || null };
 }
 async function prepSubmit(req, env) {
   const f = await req.formData().catch(() => null);
@@ -1447,6 +1468,10 @@ async function prepSubmit(req, env) {
   const pick = g('outline_pick'), outline = pick === 'other' ? g('outline') : (pick === 'none' || pick === 'draft') ? '' : pick, description = g('description'), by = g('by').slice(0, 40);
   const day = formDays().find(d => d.date === date);
   if (!day) return [false, 'Pick one of the listed service days.'];
+  const spk = g('speaker'), speaker = spk === 'guest' ? g('guest').replace(/\s+/g, ' ').slice(0, 60) : SPEAKERS.includes(spk) ? spk : '';
+  if (!spk) return [false, 'Choose who is preaching, or “Not sure yet”.'];
+  if (spk === 'guest' && !speaker) return [false, 'Add the guest speaker\'s name.'];
+  if (spk !== 'guest' && spk !== 'unsure' && !speaker) return [false, 'Choose who is preaching from the list.'];
   if (!pick) return [false, 'Choose an outline, or “No outline for this service”.'];
   if (pick === 'draft' && !draftId) return [false, 'The drafted outline was lost. Read the notes file again, or pick another outline option.'];
   if (kind === 'series' && (!series || series.length > 80)) return [false, 'Add the series name.'];
@@ -1456,7 +1481,7 @@ async function prepSubmit(req, env) {
   const subs = JSON.parse(await env.STATE.get('prep_sub') || '{}');
   for (const k of Object.keys(subs)) if (k < S.addDays(today, -7)) delete subs[k];
   const title = kind === 'series' ? series + ': Part ' + Number(part) : event, was = subs[date];
-  subs[date] = { kind, title, series: kind === 'series' ? series : null, part: kind === 'series' ? Number(part) : null, outline: outline || null, build: pick === 'draft', draft: draftId || null, file: fileId || null, description: description.slice(0, 800), by, at: new Date().toISOString(), sid: crypto.randomUUID().replace(/-/g, '').slice(0, 16), setup: {} };
+  subs[date] = { kind, title, series: kind === 'series' ? series : null, part: kind === 'series' ? Number(part) : null, outline: outline || null, build: pick === 'draft', draft: draftId || null, file: fileId || null, description: description.slice(0, 800), speaker: speaker || null, by, at: new Date().toISOString(), sid: crypto.randomUUID().replace(/-/g, '').slice(0, 16), setup: {} };
   // A resend for a day that's already (partly) set up keeps its progress; what changed is listed so the setup
   // task edits the existing streams instead of making new ones.
   if (was && was.sid) {
@@ -1933,6 +1958,7 @@ export default {
       const fn = path === '/prep/draft' ? prepDraft : path === '/prep/describe' ? prepDescribe : prepFile;
       try { return pjson(await fn(req, env)); } catch (e) { return pjson({ ok: false, error: 'Drafting failed: ' + String(e.message || e).slice(0, 160) }); }
     }
+    if (path === '/prep/speaker') return pjson(await prepSpeaker(env, new URL(req.url).searchParams.get('date')));
     if (path === '/prep/pending') return pjson({ now: new Date().toISOString(), pending: await prepPending(env) });
     if (path === '/prep/status' && req.method === 'POST') return pjson(await prepStatus(req, env));
     if (path === '/prep/outline') {
@@ -2014,4 +2040,4 @@ export default {
 };
 
 // For local tests only (not a route): today's plan for a given time.
-export const __test = { filesUpdate: (...a) => filesUpdate(...a), checkFilesStall: (...a) => checkFilesStall(...a), destAddRun: (...a) => destAddRun(...a), replayState: (...a) => replayState(...a), replayFor: (...a) => replayFor(...a), resetDone: () => DONE.clear(), plan: (ts, sched) => { SCHED = sched || SCHED; plan(ts); return { SERVICES, YT_WINDOWS, YT_CHECKS, DEST_CHECKS, RESTART_REMINDERS, TODAY }; } };
+export const __test = { prepSpeaker: (...a) => prepSpeaker(...a), filesUpdate: (...a) => filesUpdate(...a), checkFilesStall: (...a) => checkFilesStall(...a), destAddRun: (...a) => destAddRun(...a), replayState: (...a) => replayState(...a), replayFor: (...a) => replayFor(...a), resetDone: () => DONE.clear(), plan: (ts, sched) => { SCHED = sched || SCHED; plan(ts); return { SERVICES, YT_WINDOWS, YT_CHECKS, DEST_CHECKS, RESTART_REMINDERS, TODAY }; } };
