@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Abundant Stream Status</title>
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#f2f3f5" id="theme-color">
+<meta name="theme-color" content="#ffffff" id="theme-color">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Stream">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -18,12 +18,13 @@
   (function () {
     var q = /[?&]theme=(light|dark|auto)\b/.exec(location.search);
     if (q) { try { if (q[1] === 'auto') localStorage.removeItem('theme'); else localStorage.setItem('theme', q[1]); } catch (e) {} try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) {} }
-    var t = null; try { t = localStorage.getItem('theme'); } catch (e) {} if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+    // v3: the page follows the device's light or dark setting; an older saved choice is dropped.
+    try { localStorage.removeItem('theme'); } catch (e) {}
   })();
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..800&family=JetBrains+Mono:wght@400..700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400..700&display=swap">
 <style>
   /* Dec 2026 redesign: a small app organised around time. Now answers "is it OK?" (a sentence, the service's
      progress, Needs you, and the signal map); Week is the timeline; History and Tools hold everything else.
@@ -363,6 +364,106 @@
     #needs > li, #upnext-list > *, #week > li, #hist-list > *, #feed > li, #facts > * { animation: fadeup .45s cubic-bezier(.2, .75, .25, 1) backwards; animation-delay: var(--j, 0s); }
     #needs > li.seen, #upnext-list > .seen, #week > li.seen, #hist-list > .seen, #feed > li.seen, #facts > .seen { animation: none; }
   }
+  /* ===== v3, Dec 21 2026: every screen drawn as time. White ground, no cards, one typeface. The earlier rules above
+     still style the pieces v3 keeps; this block resets the look and adds the score (lines over a shared clock). ===== */
+  :root { --bg: #fff; --card: #fff; --soft: #F1F2F4; --line: #E6E8EB; --line-2: #D5D9DF; --ink: #101214; --ink-2: #5C636E; --ink-3: #5C636E;
+    --rose: #C8312A; --rose-soft: #FBE4E2; --rose-ink: #A3241E; --mint: #0A8754; --mint-soft: #E7F4EE; --mint-ink: #086B43; --sun: #C77700; --sun-soft: #FBF1DC; --sun-ink: #8A5200; --idle: #C5CAD3;
+    --shadow: 0 8px 28px rgba(16,18,20,.12); --hair: none; --dock: rgba(255,255,255,.94);
+    --font: "Instrument Sans", -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif; --mono: var(--font); color-scheme: light; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --bg: #0E1012; --card: #0E1012; --soft: #1B1E22; --line: #24282D; --line-2: #3A3F46; --ink: #F2F3F5; --ink-2: #9AA1AC; --ink-3: #9AA1AC;
+      --rose: #FF6B5E; --rose-soft: #3b1614; --rose-ink: #FF8A80; --mint: #2DBE82; --mint-soft: #0e2a1e; --mint-ink: #4FD19A; --sun: #E0A030; --sun-soft: #33250b; --sun-ink: #E9B44C; --idle: #393e4a;
+      --shadow: 0 8px 28px rgba(0,0,0,.5); --dock: rgba(20,22,26,.94); color-scheme: dark; }
+  }
+  body { font-variant-numeric: tabular-nums; }
+  .theme { display: none; }
+  .brand { font-size: 19px; letter-spacing: -.02em; }
+  .views { background: none; padding: 0; }
+  .views button { color: var(--ink-2); }
+  .views button[aria-selected="true"] { background: var(--ink); color: var(--bg); box-shadow: none; }
+  .views .pill { top: 0; background: var(--ink); box-shadow: none; }
+  .views.has-pill button[aria-selected="true"] { background: none; color: var(--bg); }
+  .add { background: none; color: var(--ink); border: 1.5px solid var(--line-2); height: 36px; }
+  .tally.live { background: #C8312A; color: #fff; }
+  .card { background: none; border-radius: 0; padding: 22px 0 0; box-shadow: none; border-top: 1px solid var(--line); }
+  h2 { font-size: 15px; font-weight: 600; letter-spacing: 0; }
+  h2.big { font-size: clamp(32px, 4.2vw, 46px); font-weight: 600; letter-spacing: -.03em; line-height: 1.06; margin: 34px 0 30px; }
+  .two { gap: 40px 56px; }
+  .now { display: block; }
+  .lead3 { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 28px 48px; margin-top: 34px; }
+  .lead3-t { flex: 1 1 560px; min-width: 0; }
+  .kick { margin: 0; font-size: 15px; font-weight: 600; color: var(--ink-2); }
+  .kick.live { color: var(--mint-ink); } .kick.warn { color: var(--sun-ink); } .kick.bad { color: var(--rose-ink); }
+  .say { margin: 10px 0 0; font-weight: 600; font-size: clamp(32px, 4.2vw, 46px); line-height: 1.06; letter-spacing: -.03em; max-width: 900px; }
+  .say em, .say.live em, .say.warn em { color: inherit; }
+  .sub3 { margin: 14px 0 0; font-size: 18px; color: var(--ink-2); max-width: 760px; }
+  .needs { margin-top: 22px; gap: 0; border-top: 1px solid var(--line); max-width: 760px; }
+  .needs li, .needs li.info { background: none; border-radius: 0; color: var(--ink); padding: 13px 0 13px 14px; border-bottom: 1px solid var(--line); border-left: 3px solid var(--sun); }
+  .needs li.info { border-left-color: var(--line-2); }
+  .needs li::before { display: none; } .needs li.ok { display: none; }
+  .needs:not(:has(li:not(.ok))) { display: none; }
+  .pv { margin: 0; flex: 0 0 300px; max-width: 100%; }
+  .pv .player { border-radius: 12px; }
+  .pv .player .empty { font-size: 13.5px; color: #9aa1ac; }
+  .pv figcaption { margin-top: 10px; display: flex; flex-direction: column; gap: 10px; }
+  .pv .seg button { height: 28px; font-size: 13px; padding: 0 12px; }
+  .pv .hls { gap: 6px 20px; } .pv .hl { font-size: 13.5px; }
+  .foot3 { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 40px; color: var(--ink-2); }
+  .foot3 p { margin: 0; max-width: 720px; } .foot3 a { color: var(--mint-ink); font-weight: 600; white-space: nowrap; }
+  .files3 { margin-top: 48px; padding-top: 22px; border-top: 1px solid var(--line); }
+  /* The score */
+  .score { position: relative; margin-top: 44px; }
+  .sc-ax, .sc-g, .sc-ln { display: grid; grid-template-columns: 168px minmax(0, 1fr) 170px; column-gap: 20px; }
+  .sc-ax { height: 28px; } .sc-ax > div { position: relative; }
+  .sc-ax span { position: absolute; top: 0; transform: translateX(-50%); font-size: 13px; color: var(--ink-2); white-space: nowrap; }
+  .sc-ax span.l { transform: none; padding-left: 8px; }
+  .sc-ax span.nowp { top: -3px; padding: 2px 9px; border-radius: 999px; background: var(--ink); color: var(--bg); font-weight: 600; z-index: 1; }
+  .sc-g { height: 34px; align-items: end; padding-bottom: 4px; border-top: 1px solid var(--line); margin-top: 10px; font-size: 13px; color: var(--ink-2); }
+  .sc-g.first { margin-top: 0; }
+  .sc-ln { align-items: center; height: 36px; position: relative; }
+  .sc-ln > b { font-weight: 600; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sc-ln > span { font-size: 14px; color: var(--ink-2); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sc-ln > span.w { color: var(--sun-ink); font-weight: 600; } .sc-ln > span.w2 { color: var(--sun-ink); }
+  .sc-ln > span.b { color: var(--rose-ink); font-weight: 600; } .sc-ln > span.g { color: var(--mint-ink); font-weight: 600; }
+  .sc-t { position: relative; height: 10px; }
+  .sc-t i { position: absolute; top: 0; bottom: 0; border-radius: 5px; background: var(--mint); min-width: 3px; }
+  .sc-t i.p { opacity: .2; } .sc-t i.ik { background: var(--ink); } .sc-t i.a { background: var(--sun); }
+  .sc-t i.sb { top: 4px; bottom: 4px; background: var(--line-2); }
+  .sc-t i.q { top: 3px; bottom: 3px; border-radius: 0; background: repeating-linear-gradient(90deg, var(--ink-2) 0 5px, transparent 5px 10px); }
+  .sc-t i.x { background: none; border: 2px solid var(--rose); min-width: 12px; }
+  .sc-t i.mk { min-width: 10px; }
+  .sc-t i.mk::after { content: ""; position: absolute; left: 50%; top: -13px; width: 2px; height: 9px; margin-left: -1px; border-radius: 1px; background: var(--sun); }
+  .sc-t .cap { position: absolute; top: -4px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+  .sc-t .cap.m { font-weight: 400; color: var(--ink-2); }
+  .sc-ov { position: absolute; top: 0; bottom: 0; left: 188px; right: 190px; pointer-events: none; }
+  .sc-ov b { position: absolute; top: 28px; bottom: 0; width: 1px; background: var(--soft); }
+  .sc-ov em { position: absolute; top: 22px; bottom: 0; width: 2px; margin-left: -1px; background: var(--ink); }
+  .sc-w { height: 76px; } .sc-w svg { width: 100%; height: 64px; display: block; overflow: visible; }
+  .sc-w.u { height: 58px; } .sc-w.u svg { height: 46px; }
+  .sc-w path.f { fill: var(--mint); fill-opacity: .14; stroke: none; } .sc-w path.s { fill: none; stroke: var(--mint); stroke-width: 2; }
+  .sc-w path.u { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+  /* Reports */
+  .rep-head .kick { margin-top: 0; }
+  .linkbtn { color: var(--mint-ink); }
+  .sc-ax span.l { padding-left: 6px; }
+  .hist li { background: none; }
+  .er3 { display: grid; grid-template-columns: 200px minmax(0, 1fr) minmax(0, 1.4fr); column-gap: 24px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--line); }
+  .er3 b { font-weight: 600; } .er3 span { font-size: 14px; color: var(--ink-2); }
+  ul.hist3 { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+  @media (max-width: 820px) {
+    .views { background: var(--dock); padding: 6px; }
+    .views button[aria-selected="true"] { background: none; color: var(--ink); }
+    .views.has-pill button[aria-selected="true"] { color: var(--ink); }
+    .views .pill { top: 6px; background: var(--soft); }
+    .card { padding: 20px 0 0; border-radius: 0; }
+    .lead3 { margin-top: 12px; gap: 22px; } .pv { flex: 1 1 100%; }
+    .sub3 { font-size: 16.5px; }
+    .sc-ax, .sc-g, .sc-ln { grid-template-columns: 86px minmax(0, 1fr) 56px; column-gap: 8px; }
+    .sc-ov { left: 94px; right: 64px; }
+    .sc-ln > b { font-size: 14.5px; } .sc-ln > span { font-size: 13px; }
+    .er3 { grid-template-columns: minmax(0, 1fr) 90px; row-gap: 4px; } .er3 span { grid-column: 1 / -1; }
+  }
+  .loading .score, .loading .kick, .loading .sub3, .loading .foot3, .loading .needs { visibility: hidden; }
 </style>
 <script>
   // Arriving through a page-to-page transition (dashboard and report, newer browsers): the header holds still, so skip its fade-in.
@@ -375,12 +476,11 @@
     <div class="brand">Abundant Stream</div>
     <nav class="views" role="tablist" aria-label="Views">
       <button type="button" role="tab" data-view="now" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="currentColor"/></svg>Now<span class="badge" id="badge-now" hidden></span></button>
-      <button type="button" role="tab" data-view="week" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 10h16M9 3v4M15 3v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Week</button>
-      <button type="button" role="tab" data-view="history" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7.5V12l3 2" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>History</button>
+      <button type="button" role="tab" data-view="history" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7.5V12l3 2" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>Reports</button>
       <button type="button" role="tab" data-view="tools" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Tools</button>
     </nav>
     <div class="nav-r">
-      <a class="add" id="add-btn" href="#" aria-label="Send service info"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>Service Info</span></a>
+      <a class="add" id="add-btn" href="#" aria-label="Send service info"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>Send service info</span></a>
       <div class="tally" id="tally" role="status"><i></i><span id="tally-txt">Off Air</span></div>
       <button class="theme" id="theme-btn" type="button" aria-label="Color theme: follows this device. Switch to light"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.5a6.5 6.5 0 0 1 0 13z" fill="currentColor"/></svg><span class="sr" id="theme-txt">auto</span></button>
     </div>
@@ -389,62 +489,33 @@
   <!-- Now -->
   <main id="v-now" class="view">
     <div class="now">
-      <div class="lead">
-        <div class="lead-t"><p class="hello" id="hello"></p>
-        <p class="say" id="say" aria-live="polite">Checking in…</p></div>
-        <section class="card" id="svc" aria-label="Service">
-          <div class="k" id="svc-k"></div>
-          <div class="svc-title" id="svc-title"></div>
-          <div class="svc-sub" id="svc-sub"></div>
-          <div id="svc-live" hidden>
-            <div class="prog" id="prog"><div class="f" id="prog-f"></div></div>
-            <div class="pl" id="prog-l"></div>
-            <div class="row2"><div class="big-n" id="left-n"></div><div class="facts" id="facts"></div></div>
-          </div>
-          <div id="svc-next" hidden>
-            <div class="row2" style="margin-top:14px"><div class="big-n" id="when-n"></div></div>
-            <div class="steps" id="ready-bar"></div>
-            <div class="sl"><span id="ready-txt"></span><span id="ready-note"></span></div>
-          </div>
-        </section>
-      </div>
-      <section class="card" id="needs-card" aria-labelledby="h-needs">
-        <h2 id="h-needs">Needs You</h2>
-        <ul class="needs" id="needs"></ul>
-        <div class="upnext" id="upnext"><div class="k">Up Next</div><div id="upnext-list"></div></div>
-      </section>
-      <section class="card full" aria-labelledby="h-signal">
-        <h2 id="h-signal">Signal</h2>
-        <div class="map" id="map" role="img" aria-label="Signal map"></div>
-      </section>
-      <section class="card full" id="s-files" aria-labelledby="h-files" hidden>
-        <h2 id="h-files">Files</h2>
-        <div class="health" id="files"></div>
-      </section>
-      <section class="card full" id="s-watch" aria-label="Preview" hidden>
-        <h2>Preview</h2>
-        <div class="watch">
-          <div class="wmain">
-            <div class="player" id="player"><div class="empty" id="player-empty">The preview appears while the stream is live on YouTube.</div></div>
-            <div class="wbar">
-              <div class="seg" role="group" aria-label="Which stream to preview">
-                <button type="button" data-w="en" aria-pressed="true">English</button>
-                <button type="button" data-w="es" aria-pressed="false">Spanish</button>
-                <button type="button" data-w="off" aria-pressed="false">Off</button>
-              </div>
-              <div class="hls">
+      <div class="lead3">
+        <div class="lead3-t">
+          <p class="kick" id="kick"></p>
+          <h1 class="say" id="say" aria-live="polite">Checking in…</h1>
+          <p class="sub3" id="sub3"></p>
+          <ul class="needs" id="needs" aria-label="Needs you"></ul>
+        </div>
+        <figure class="pv" id="s-watch" aria-label="Preview" hidden>
+          <div class="player" id="player"><div class="empty" id="player-empty">The preview appears while the stream is live on YouTube.</div></div>
+          <figcaption>
+            <div class="seg" role="group" aria-label="Which stream to preview">
+              <button type="button" data-w="en" aria-pressed="true">English</button>
+              <button type="button" data-w="es" aria-pressed="false">Spanish</button>
+              <button type="button" data-w="off" aria-pressed="false">Off</button>
+            </div>
+            <div class="hls">
               <div class="hl"><b><i id="yh-en-dot"></i>English on YouTube</b><span id="yh-en">—</span></div>
               <div class="hl" id="yh-es-row"><b><i id="yh-es-dot"></i>Spanish on YouTube</b><span id="yh-es">—</span></div>
-              </div>
             </div>
-          </div>
-          <div class="chat" id="chat" hidden>
-            <div class="chat-h"><h3>Live Chat</h3><span class="chat-n" id="chat-n"></span></div>
-            <ol class="chat-l" id="chat-l" aria-live="polite" aria-label="Live chat from YouTube and Facebook"></ol>
-            <div class="chat-e" id="chat-e">Comments from YouTube and Facebook will appear here.</div>
-            <a class="chat-go" href="https://chat.restream.io/chat" target="_blank" rel="noopener">Reply in Restream<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5h6.5V10M12.2 3.8 4 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
-          </div>
-        </div>
+          </figcaption>
+        </figure>
+      </div>
+      <div class="score" id="score"></div>
+      <div class="foot3" id="foot3"></div>
+      <section class="files3" id="s-files" aria-labelledby="h-files" hidden>
+        <h2 id="h-files">Files</h2>
+        <div class="health" id="files"></div>
       </section>
     </div>
   </main>
@@ -459,13 +530,14 @@
 
   <!-- History -->
   <main id="v-history" class="view" hidden>
-    <h2 class="big">History</h2>
+    <div id="rep" hidden></div>
+    <h2 class="big" id="rep-title">Reports</h2>
     <div class="two">
-      <section class="card" aria-labelledby="h-alerts"><h2 id="h-alerts">Alerts, Last 12 Hours</h2>
+      <section class="card" aria-labelledby="h-hist"><h2 id="h-hist">Recent services</h2>
+        <ul class="hist3" id="hist-list"><li class="empty">The first entry appears after the next service.</li></ul>
+        <a class="linkbtn" href="report.html">Open the viewer report</a></section>
+      <section class="card" aria-labelledby="h-alerts"><h2 id="h-alerts">Alerts, last 12 hours</h2>
         <ul class="feed" id="feed"><li class="empty">Nothing in the last 12 hours.</li></ul><button type="button" class="more" id="feed-more" hidden></button></section>
-      <section class="card" aria-labelledby="h-hist"><h2 id="h-hist">Recent Services</h2>
-        <ul class="hist" id="hist-list"><li class="empty">The first entry appears after the next service.</li></ul>
-        <a class="linkbtn" href="report.html">Open the Viewer Report</a></section>
     </div>
   </main>
 
@@ -496,6 +568,30 @@
 
   <!-- Data model: the detailed tiles the status logic writes to; the views above read from them. -->
   <div id="model" aria-hidden="true">
+    <p id="hello"></p>
+        <section class="card" id="svc" aria-label="Service">
+          <div class="k" id="svc-k"></div>
+          <div class="svc-title" id="svc-title"></div>
+          <div class="svc-sub" id="svc-sub"></div>
+          <div id="svc-live" hidden>
+            <div class="prog" id="prog"><div class="f" id="prog-f"></div></div>
+            <div class="pl" id="prog-l"></div>
+            <div class="row2"><div class="big-n" id="left-n"></div><div class="facts" id="facts"></div></div>
+          </div>
+          <div id="svc-next" hidden>
+            <div class="row2" style="margin-top:14px"><div class="big-n" id="when-n"></div></div>
+            <div class="steps" id="ready-bar"></div>
+            <div class="sl"><span id="ready-txt"></span><span id="ready-note"></span></div>
+          </div>
+        </section>
+    <div class="upnext" id="upnext"><div id="upnext-list"></div></div>
+    <div class="map" id="map"></div>
+          <div class="chat" id="chat" hidden>
+            <div class="chat-h"><h3>Live Chat</h3><span class="chat-n" id="chat-n"></span></div>
+            <ol class="chat-l" id="chat-l" aria-live="polite" aria-label="Live chat from YouTube and Facebook"></ol>
+            <div class="chat-e" id="chat-e">Comments from YouTube and Facebook will appear here.</div>
+            <a class="chat-go" href="https://chat.restream.io/chat" target="_blank" rel="noopener">Reply in Restream<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5h6.5V10M12.2 3.8 4 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+          </div>
     <span id="h-kicker"></span><span id="h-title"></span><span id="h-sub"></span><span id="h-clock"></span><span id="h-cap"></span><span id="h-then-lab"></span><span id="h-then"></span>
     <div id="verdict"><span id="v-head"></span><ul id="v-list"></ul><span id="v-when"></span></div>
     <span id="fresh"></span>
@@ -1028,7 +1124,8 @@
     if (histIds[msg.id]) return; histIds[msg.id] = 1;
     var obsOn = j.obs_stream && j.obs_stream !== 'Off-Air', atemOn = j.atem_stream === true || j.atem_stream === 'true';
     var k = parseFloat(j.kbps);
-    hist.push({ t: msg.time, obs: obsOn && !isNaN(k) ? k / 1000 : null, atemOn: atemOn, cache: parseFloat(j.atem_cache) });
+    hist.push({ t: msg.time, obs: obsOn && !isNaN(k) ? k / 1000 : null, atemOn: atemOn, cache: parseFloat(j.atem_cache), obsOn: !!obsOn,
+      rec: !!(j.obs_rec && j.obs_rec !== 'Stopped'), hd: /^record/i.test(j.hd_status || ''), sp: !!(j.spanish && j.spanish !== 'Off-Air') });
     hist.sort(function (x, y) { return x.t - y.t; });
     if (hist.length > 900) hist.shift();
   }
@@ -1058,7 +1155,7 @@
     if (revealed) return; revealed = true;
     tick();
     document.body.classList.remove('loading'); document.body.classList.add('intro');
-    renderNow(); renderMap(); movePill();
+    renderNow(); renderMap(); renderScore(); movePill();
     setTimeout(function () { document.body.classList.remove('intro'); }, 1500);
   }
   setTimeout(reveal, 2500);
@@ -1173,7 +1270,7 @@
     document.body.classList.toggle('mode-live', m === 'live'); document.body.classList.toggle('mode-setup', m === 'setup');
     if (near) loadSetup();
   }
-  function tick() { renderStatus(); markFeeding(); renderEquipment(); renderHero(); renderRun(); renderVerdict(); applyMode(); renderNow(); renderMap(); }
+  function tick() { renderStatus(); markFeeding(); renderEquipment(); renderHero(); renderRun(); renderVerdict(); applyMode(); renderNow(); renderMap(); renderScore(); }
 
   // Ring the feed Restream is actually using (worker's feed detection).
   function markFeeding() {
@@ -1243,7 +1340,7 @@
     text('theme-txt', mode);
     $('theme-btn').setAttribute('aria-label', 'Color theme: ' + (mode === 'auto' ? 'follows this device' : mode) + '. Switch to ' + (next === 'auto' ? 'follow this device' : next));
     var dark = mode === 'dark' || (mode === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
-    $('theme-color').setAttribute('content', dark ? '#0b0c0f' : '#f2f3f5');
+    $('theme-color').setAttribute('content', dark ? '#0E1012' : '#ffffff');
     // The form lives on the worker's site, so it's told the theme in its link.
     var fl = formHref();
     if ($('form-link')) $('form-link').href = fl;
@@ -1381,6 +1478,7 @@
   }
   // Recent services (written by the worker after each service)
   function renderHistory(list) {
+    HISTLIST = list || []; HISTLIST.slice(0, 8).forEach(function (h) { loadLog(h.date, histKey(h)); }); renderReport(); renderScore();
     renderHistCards(list);
     var tb = $('hist'); if (!list || !list.length) return; tb.replaceChildren();
     list.slice(0, 8).forEach(function (h) {
@@ -1436,7 +1534,7 @@
   var problemsNow = [], setupInfo = null;
 
   // --- View switching: bottom dock on phones, top switcher on computers. Remembered per device and in the URL hash.
-  var VIEWS = ['now', 'week', 'history', 'tools'];
+  var VIEWS = ['now', 'history', 'tools'];
   var curView = null, swapTimer = null;
   function showView(v, push) {
     if (VIEWS.indexOf(v) < 0) v = 'now';
@@ -1451,7 +1549,8 @@
         el.addEventListener('animationend', function done(e) { if (e.target !== el) return; el.classList.remove('swap-r', 'swap-l'); el.removeEventListener('animationend', done); });
       }
       if (curView === 'tools') renderChart();
-      if (curView === 'now') renderMap();
+      if (curView === 'now') { renderMap(); renderScore(); }
+      if (curView === 'history') renderReport();
       window.scrollTo(0, 0);
     }
     clearTimeout(swapTimer);
@@ -1642,17 +1741,8 @@
     var pr = prepFor(svc, win || lw ? 0 : nextAfter(null).daysAway), title = pr && pr.title && pr.title !== 'Waiting for info' ? pr.title : '';
     // Readiness for the next service (the worker's live check)
     var items = setupInfo && setupInfo.items ? setupInfo.items : [], left = items.filter(function (i) { return !i.ok; }).length;
-    // Sentence
-    var day = svc.label.split(' ')[0], html, c = '';
-    if (problemsNow.length) { c = 'warn'; html = (on ? 'You’re live. ' : 'Heads up. ') + '<em>' + (problemsNow.length === 1 ? esc(subjectOf(problemsNow[0])) + ' a look.' : problemsNow.length + ' things need a look.') + '</em>'; }
-    else if (on) { c = 'live'; html = 'You’re live. <em>Everything looks good.</em>'; }
-    else if (win && win.replay) html = 'The replay is on. <em>Nothing needs you.</em>';
-    else if (lw && svc.day === n.day && m >= svc.end) html = 'Service is over. <em>Nothing needs you.</em>';
-    else if (lw) html = 'Almost time. <em>Everything is ready.</em>';
-    else if (items.length && left) { c = 'warn'; html = esc(day) + ' is almost ready. <em>' + left + (left === 1 ? ' step' : ' steps') + ' to go.</em>'; }
-    else if (items.length) html = 'All set for ' + esc(day) + '. <em>Everything is ready.</em>';
-    else html = 'Next up, <em>' + esc(svc.label.replace(/ (\d)/, ' at $1')) + '.</em>';
-    var sayEl = $('say'), sayCls = 'say' + (c ? ' ' + c : ''), sayNew = sayEl.innerHTML !== html; if (sayNew || sayEl.className.replace(' soft', '') !== sayCls) { sayEl.className = sayCls; if (sayNew) setHTML('say', html); }
+    // Sentence (v3)
+    renderLead({ n: n, m: m, win: win, on: on, lw: lw, svc: svc, title: title, items: items, left: left });
     // Service card
     var tags = [];
     if (svc.spanish && !svc.replay) tags.push(on ? 'Spanish Live' : 'Spanish');
@@ -1844,23 +1934,244 @@
   // --- History: recent services as short entries
   function renderHistCards(list) {
     if (!list || !list.length) return;
-    setHTML('hist-list', list.slice(0, 8).map(function (h) {
+    setHTML('hist-list', list.slice(0, 10).map(function (h) {
       var date = new Date(h.date + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' });
-      var notes = [h.reports ? (h.onTime ? 'Live on time' : 'Started late') : 'No live reports'];
-      notes.push(h.bothDownMin ? 'viewers saw nothing for ' + h.bothDownMin + ' min' : (h.atemDownMin ? 'on the OBS backup for ' + h.atemDownMin + ' min' : 'no outages'));
+      var notes = [h.reports ? (h.onTime ? 'On time' : 'Started late') : 'No live reports'];
+      if (h.bothDownMin) notes.push('viewers saw nothing for ' + h.bothDownMin + ' min'); else if (h.backupMin || h.atemDownMin) notes.push((h.backupMin || h.atemDownMin) + ' min on the backup');
       if (h.recordingGapMin) notes.push('OBS not recording for ' + h.recordingGapMin + ' min');
-      if (h.peakViewers) notes.push(h.peakViewers.toLocaleString('en-US') + ' peak viewers');
+      if (h.peakViewers) notes.push(h.peakViewers.toLocaleString('en-US') + ' at the peak');
       if (h.alerts) notes.push(h.alerts + ' alert' + (h.alerts > 1 ? 's' : ''));
-      return '<li><div class="top"><b>' + esc(h.label) + '</b><span class="' + (h.ok ? 'ok' : 'w') + '">' + (h.ok ? 'Clean' : 'Issues') + '</span></div><div class="d">' + esc(date) + '</div><p>' + esc(notes.join(', ')) + '</p></li>';
+      var line = h.bothDownMin ? '<i style="left:0;width:92%"></i><i class="x" style="left:93%;width:7%"></i>' : !h.ok ? '<i style="left:0;width:92%"></i><i class="a" style="left:93%;width:7%"></i>' : '<i style="left:0;width:100%"></i>';
+      return '<li class="er3"><b>' + esc(date + ', ' + String(h.label).replace(/^\w+ /, '')) + '</b><div class="sc-t">' + line + '</div><span>' + esc(notes.join(', ') + '.') + '</span></li>';
     }).join(''));
+  }
+
+  // ===== v3 (Dec 21 2026): the lead (a kicker, one sentence, one line under it) and the score: every source,
+  // destination and recording drawn as a line over the service on one shared clock, with a line marking now.
+  // Solid = it happened (from the church Mac's minute-by-minute reports), pale = planned, dotted = not known.
+  var HISTLIST = [], LOGS = {}, logAsked = {};
+  function loadLog(date, key, force) {
+    var id = date + '_' + key; if (!key || (logAsked[id] && !force)) return; logAsked[id] = Date.now();
+    fetch(WORKER + '/log?date=' + date + String.fromCharCode(38) + 'key=' + key, { cache: 'no-store' }).then(function (r) { return r.json(); })
+      .then(function (j) { if (j && j.ok) { LOGS[id] = j; renderScore(); renderReport(); } }).catch(function () {});
+  }
+  function plural(nn, w) { return nn + ' ' + w + (nn === 1 ? '' : 's'); }
+  function renderLead(o) {
+    var m = o.m, svc = o.svc, kick, kc = '', html, sub = '';
+    var en = yt && yt.live && yt.viewers != null ? yt.viewers : null, es = yt && yt.es && yt.es.live && yt.es.viewers != null ? yt.es.viewers : null;
+    var watching = en != null ? en + (es || 0) : null, nowS = Date.now() / 1000;
+    var look = function () { return problemsNow.length === 1 ? esc(subjectOf(problemsNow[0])) + ' a look.' : problemsNow.length + ' things need a look.'; };
+    if (o.lw || o.win) {
+      var eu = extendedUntil(), endMin = eu && o.on ? (eu - (nowS - o.n.sec)) / 60 : svc.end;
+      var inMin = Math.round(m - svc.start), leftMin = Math.ceil(endMin - m), ppl = watching != null ? watching.toLocaleString('en-US') + (watching === 1 ? ' person' : ' people') : '';
+      var prog = inMin >= 1 ? plural(inMin, 'minute') + ' in' + (ppl ? ', with ' + ppl + ' watching' : '') + '.' + (leftMin > 0 ? ' About ' + plural(leftMin, 'minute') + ' to go.' : '')
+        : 'The service starts at ' + clock(svc.start) + '.' + (ppl ? ' ' + ppl + (watching === 1 ? ' is' : ' are') + ' watching.' : '');
+      kick = svc.label + (o.title ? ', ' + o.title : '');
+      if (stale) {
+        kc = 'warn'; html = 'I haven’t heard from the church Mac in ' + Math.max(3, Math.round((nowS - lastStatusTime) / 60)) + ' minutes.';
+        sub = 'Everything was running at ' + fmtTs(lastStatusTime) + ', the last time it reported.' + (yt && yt.live ? ' YouTube still shows the stream as live, so viewers are most likely unaffected.' : '');
+      } else if (problemsNow.length) {
+        kc = /not recording|isn.t recording|saw nothing|not live|Should be streaming/i.test(problemsNow.join(' ')) ? 'bad' : 'warn';
+        html = (o.on ? 'On air. ' : 'Heads up. ') + look(); sub = o.on ? prog : '';
+      } else if (o.on) { kc = 'live'; html = 'On air, and nothing needs you.'; sub = prog; }
+      else if (o.win && o.win.replay) { html = 'The replay is on. Nothing needs you.'; sub = 'It plays from Restream until about ' + clock(svc.end) + '.'; }
+      else if (svc.day === o.n.day && m >= svc.end) { html = 'Service is over. Nothing needs you.'; sub = 'Everything after this runs itself.'; }
+      else {
+        var go = svc.start - 10, w = Math.max(1, Math.round(go - m));
+        html = m < go ? 'Going live in ' + plural(w, 'minute') + '.' : 'Almost time. Everything is ready.';
+        sub = 'The stream starts at ' + clock(go) + ' and the service at ' + clock(svc.start) + '.' + (lastStatus && nowS - lastStatusTime < 1200 ? ' The equipment is connected.' : '');
+      }
+    } else {
+      var nx = nextAfter(null), dn = new Date(denverDateStr(nx.daysAway) + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long' });
+      kick = new Date().toLocaleDateString('en-US', { timeZone: TZ, weekday: 'long' }) + ', ' + clock(Math.floor(m));
+      if (problemsNow.length) { kc = 'warn'; html = 'Heads up. ' + look(); }
+      else html = 'Off air until ' + (nx.daysAway === 0 ? clock(nx.s.start) + ' today' : (nx.daysAway === 1 ? 'tomorrow' : dn) + ' at ' + clock(nx.s.start).replace(/ (am|pm)$/, '')) + '.';
+      sub = o.title ? o.title + (o.items.length && o.left ? ' is almost ready: ' + plural(o.left, 'step') + ' of setup to go, and they run on their own.' : o.items.length ? ' is set up and ready.' : ' is next.')
+        : 'The service info for ' + nx.s.label.replace(/ (\d)/, ' at $1') + ' hasn’t been sent yet.';
+    }
+    var k = $('kick'); if (k.textContent !== kick) k.textContent = kick; k.className = 'kick' + (kc ? ' ' + kc : '');
+    if ($('say').innerHTML !== html) setHTML('say', html);
+    text('sub3', sub);
+  }
+
+  function spct(a, b, A, B) { var x = Math.max(0, Math.min(100, (a - A) / (B - A) * 100)), y = Math.max(0, Math.min(100, (b - A) / (B - A) * 100)); return [x, Math.max(0, y - x)]; }
+  function segH(a, b, A, B, c) { if (!(b > a)) b = a + 1; if (b < A || a > B) return ''; var v = spct(a, b, A, B); return '<i' + (c ? ' class="' + c + '"' : '') + ' style="left:' + v[0].toFixed(2) + '%;width:' + v[1].toFixed(2) + '%"></i>'; }
+  // Stretches of time a flag was on, from a time-ordered list of reports. A silence of more than 200 s ends a stretch.
+  function runsOf(list, flag) {
+    var out = [], cur = null, last = 0;
+    list.forEach(function (h) {
+      if (h[flag]) { if (cur && h.t - last <= 200) cur[1] = h.t; else { cur = [h.t, h.t]; out.push(cur); } }
+      else { if (cur && h.t - last <= 200) cur[1] = h.t; cur = null; }
+      last = h.t;
+    });
+    return { runs: out, open: !!cur, last: last };
+  }
+  function laneH(name, track, val, vc, more) { return '<div class="sc-ln' + (more || '') + '"><b>' + esc(name) + '</b>' + track + '<span' + (vc ? ' class="' + vc + '"' : '') + '>' + esc(val || '') + '</span></div>'; }
+  function trk(h) { return '<div class="sc-t">' + h + '</div>'; }
+  function grpH(name, first) { return '<div class="sc-g' + (first ? ' first' : '') + '"><span>' + name + '</span></div>'; }
+  // ticks: [percent, label, class, gridline?]; nowPct null on a finished service.
+  function scoreH(ticks, nowPct, nowLab, inner, gap) {
+    var ax = '', grid = '', lastX = -99; gap = gap || 7;
+    ticks.forEach(function (t) {
+      if (t[3] !== false) grid += '<b style="left:' + t[0].toFixed(2) + '%"></b>';
+      if (!t[1] || (nowPct != null && Math.abs(t[0] - nowPct) < (t[2] === 'l' ? 0 : gap)) || (t[2] !== 'l' && t[0] - lastX < gap)) return;
+      lastX = t[0]; ax += '<span' + (t[2] ? ' class="' + t[2] + '"' : '') + ' style="left:' + t[0].toFixed(2) + '%">' + esc(t[1]) + '</span>';
+    });
+    if (nowPct != null) ax += '<span class="nowp" style="left:' + nowPct.toFixed(2) + '%">' + esc(nowLab) + '</span>';
+    return '<div class="sc-ov">' + grid + '</div><div class="sc-ax"><div></div><div>' + ax + '</div><div></div></div>' + inner +
+      (nowPct != null ? '<div class="sc-ov"><em style="left:' + nowPct.toFixed(2) + '%"></em></div>' : '');
+  }
+  function shortClock(min) { return clock(Math.round(min)).replace(/ (am|pm)$/, ''); }
+  function svcTicks(startMin, endMin, day0, A, B) {
+    var t = [], step = endMin - startMin > 150 ? 30 : 15;
+    for (var x = startMin; x < endMin - 6; x += step) t.push([spct(day0 + x * 60, 0, A, B)[0], shortClock(x)]);
+    t.push([spct(day0 + endMin * 60, 0, A, B)[0], shortClock(endMin)]);
+    return t;
+  }
+  // The amber stretches on the backup lane, from the worker's feed log: [html, minutes carried, carrying-since or null]
+  function backupMarks(ev, A, B, until) {
+    var h = '', mins = 0, bk = null;
+    ev.forEach(function (e) { if (e.to === 'backup') bk = e.t; else if (bk !== null) { h += segH(bk, e.t, A, B, 'a mk'); mins += Math.max(1, Math.round((e.t - bk) / 60)); bk = null; } });
+    if (bk !== null) h += segH(bk, until, A, B, 'a');
+    return [h, mins, bk];
+  }
+  function areaH(pts, A, B, kind) {
+    if (pts.length < 2) return '';
+    var mx = Math.max.apply(null, pts.map(function (p) { return p[1]; })) || 1;
+    var d = pts.map(function (p, i) { return (i ? 'L' : 'M') + (spct(p[0], 0, A, B)[0] * 10).toFixed(1) + ' ' + (70 - p[1] / mx * 58).toFixed(1); }).join(' ');
+    var x0 = (spct(pts[0][0], 0, A, B)[0] * 10).toFixed(1), x1 = (spct(pts[pts.length - 1][0], 0, A, B)[0] * 10).toFixed(1);
+    return '<svg viewBox="0 0 1000 80" preserveAspectRatio="none" aria-hidden="true">' + (kind === 'u' ? '' : '<path class="f" d="' + d + ' L' + x1 + ' 70 L' + x0 + ' 70 Z"/>') +
+      '<path class="' + (kind === 'u' ? 'u' : 's') + '" vector-effect="non-scaling-stroke" d="' + d + '"/></svg>';
+  }
+
+  function renderScore() {
+    var box = $('score'); if (!box || !revealed) return;
+    var n = nowDenver(), m = n.sec / 60, nowT = Math.floor(Date.now() / 1000), day0 = nowT - Math.floor(n.sec), today = denverDateStr(0);
+    var win = inServiceWindow(), lwn = liveWindow(), a = activeService(), svc = win || (lwn ? a.s : null);
+    if (svc && svc.only && svc.only !== today) svc = null;
+    var narrow = (box.clientWidth || 900) < 620, html, foot;
+    if (svc) {
+      var on = live && !stale, eu = extendedUntil(), endMin = eu && live ? (eu - day0) / 60 : svc.end;
+      var go = day0 + (svc.start - 10) * 60, endT = day0 + endMin * 60, A = go - 6 * 60, B = endT + 12 * 60;
+      var hs = hist.filter(function (h) { return h.t >= A - 600 && h.t <= B; });
+      var fresh = lastStatusTime && nowT - lastStatusTime <= 200;
+      var lane = function (flag, c) {
+        var r = runsOf(hs, flag), h = '';
+        r.runs.forEach(function (x, i) { h += segH(x[0], i === r.runs.length - 1 && r.open && fresh ? nowT : x[1], A, B, c); });
+        if (r.open && !fresh && live) h += segH(r.last, nowT, A, B, 'q');
+        return { h: h, open: r.open, first: r.runs.length ? r.runs[0][0] : null, end: r.runs.length ? r.runs[r.runs.length - 1][1] : null };
+      };
+      var plan = function (from, c) { return nowT < endT ? segH(Math.max(nowT, from), endT, A, B, (c ? c + ' ' : '') + 'p') : ''; };
+      var inner = '', pre = nowT < go, quiet = !live && lastStatus && nowT - lastStatusTime < 1200;
+      var dests = Array.prototype.map.call(document.querySelectorAll('#rs-tiles .node'), destInfo);
+      if (svc.replay) {
+        inner += grpH('Reaching', true);
+        dests.forEach(function (d) { if (d.cls === 'on') inner += laneH(d.name, trk((pre ? '' : segH(go, nowT, A, B)) + plan(go)), ''); });
+      } else {
+        var la = lane('atemOn'), lo = lane('obsOn', 'sb'), aC = cls('t-atem'), oC = cls('t-obs');
+        var ev = rs && rs.feed && rs.feed.log ? rs.feed.log.filter(function (e) { return e.date === today && e.key === svc.key; }) : [];
+        var bm = backupMarks(ev, A, B, nowT), liveStart = Math.min(la.first || 1e12, lo.first || 1e12); if (liveStart > 9e11) liveStart = go;
+        inner += grpH('Sending', true);
+        inner += laneH('ATEM', trk(la.h + (la.open || pre ? plan(go) : '')), aC === 'bad' ? (stateOf('t-atem') === 'Off' ? 'Not sending' : stateOf('t-atem')) : quiet && lastStatus.atem_conn === 'good' ? 'Connected' : '', aC === 'bad' ? 'w' : '');
+        inner += laneH(narrow ? 'Backup' : 'OBS backup', trk(lo.h + (lo.open || pre ? plan(go, 'sb') : '') + bm[0]),
+          bm[2] !== null ? (narrow ? 'Carrying' : 'Carrying since ' + fmtTs(bm[2])) : bm[1] ? (narrow ? bm[1] + ' min' : 'Carried ' + bm[1] + ' min') : oC === 'bad' ? (stateOf('t-obs') === 'Off' ? 'Not sending' : stateOf('t-obs')) : quiet && lastStatus.obs_conn === 'good' ? 'Standing by' : '',
+          bm[2] !== null || oC === 'bad' ? 'w' : bm[1] ? 'w2' : '');
+        // Watching: the worker's 5-minute samples, plus this minute.
+        var id = today + '_' + svc.key, en = yt && yt.live && yt.viewers != null ? yt.viewers : null, es = yt && yt.es && yt.es.live && yt.es.viewers != null ? yt.es.viewers : null;
+        if (live && (!logAsked[id] || Date.now() - logAsked[id] > 5 * 60000)) loadLog(today, svc.key, true);
+        var pts = ((LOGS[id] && LOGS[id].viewers) || []).map(function (v) { return [day0 + v[0] * 60, v[1]]; }).filter(function (p) { return p[0] <= nowT; });
+        if (en != null) pts.push([nowT, en]);
+        if (en != null || pts.length > 1) {
+          inner += grpH('Watching');
+          inner += laneH('Everyone', areaH(pts, A, B) || trk(''), en != null ? (en + (es || 0)).toLocaleString('en-US') + (narrow ? '' : ' now') : '', 'g', ' sc-w');
+        }
+        var reach = '';
+        dests.forEach(function (d) {
+          var isYt = d.name === 'YouTube', vm = /([\d,]+) watching/.exec(d.sub), v = isYt && vm ? (narrow ? vm[1] : vm[1] + ' watching') : '';
+          if (d.name === 'Restream') { reach += laneH('Destinations', trk(''), narrow ? 'No update' : 'Can’t read Restream', 'w'); return; }
+          if (d.cls === 'bad') { reach += laneH(d.name, trk(segH(Math.max(go, liveStart), nowT, A, B, 'x') + plan(go)), narrow ? 'Not live' : d.sub, 'b'); return; }
+          if (d.cls !== 'on') return;
+          var solid = !live ? '' : stale && !(isYt && yt && yt.live) ? segH(liveStart, lastStatusTime, A, B) + segH(lastStatusTime, nowT, A, B, 'q') : segH(liveStart, nowT, A, B);
+          reach += laneH(d.name, trk(solid + plan(go)), stale && isYt && yt && yt.live ? (narrow ? 'Live' : 'Live, seen directly') : v, stale && isYt ? 'g' : '');
+        });
+        if (svc.spanish || cls('t-sp') === 'on') {
+          var ls = lane('sp'), spC = cls('t-sp');
+          reach += laneH('Spanish', trk(ls.h + (ls.open || nowT < go + 300 ? plan(go + 300) : '') + (spC === 'bad' ? segH(Math.max(go + 300, ls.end || 0), nowT, A, B, 'x') : '')),
+            spC === 'bad' ? (narrow ? 'Off' : stateOf('t-sp')) : es != null ? (narrow ? String(es) : es.toLocaleString('en-US') + ' watching') : '', spC === 'bad' ? 'b' : '');
+        }
+        if (reach) inner += grpH('Reaching') + reach;
+        var lh = lane('hd', 'ik'), lr = lane('rec', 'ik'), hdC = cls('t-hd'), recC = cls('t-rec'), hdLeft = lastStatus && lastStatus.hd_remaining ? hm(lastStatus.hd_remaining) : '';
+        inner += grpH('Keeping');
+        inner += laneH('HyperDeck', trk(lh.h + (lh.open || pre ? plan(go, 'ik') : '') + (hdC === 'bad' && live ? segH(Math.max(go, lh.end || 0), nowT, A, B, 'x') : '')),
+          hdC === 'bad' ? (narrow ? 'Not rec' : stateOf('t-hd')) : hdLeft ? hdLeft + (narrow ? '' : hdC === 'rec' ? ' left' : ' free') : '', hdC === 'bad' ? 'b' : '');
+        inner += laneH(narrow ? 'OBS rec' : 'OBS recording', trk(lr.h + (lr.open || pre ? plan(go, 'ik') : '') + (recC === 'bad' && live ? segH(Math.max(go, lr.end || 0), nowT, A, B, 'x') : '')),
+          recC === 'bad' ? (narrow ? 'Off' : 'Not recording') : '', recC === 'bad' ? 'b' : '');
+      }
+      html = scoreH(svcTicks(svc.start, endMin, day0, A, B), spct(nowT, 0, A, B)[0], shortClock(m), inner, narrow ? 24 : 7);
+      var chatN = $('chat-l') ? $('chat-l').children.length : 0;
+      foot = '<p>' + (svc.replay ? 'The replay ends at about ' + clock(Math.round(endMin)) + '.' : nowT > endT ? 'Everything after the service runs itself.' : 'The stream ends at ' + clock(Math.round(endMin)) + '. Everything after that runs itself.') + '</p>' +
+        (chatN && !$('chat').hidden ? '<a href="https://chat.restream.io/chat" target="_blank" rel="noopener">' + plural(chatN, 'comment') + ' in chat</a>' : '');
+    } else {
+      // Between services: the week on one clock, from yesterday through the next six days.
+      var A2 = day0 - 86400, B2 = A2 + 8 * 86400, names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], ticks = [], rowsH = '';
+      for (var i = 0; i < 8; i++) ticks.push([i * 12.5, narrow ? names[(n.day + 6 + i) % 7].charAt(0) : names[(n.day + 6 + i) % 7], 'l', i > 0]);
+      [[-1, 'Yesterday'], [0, 'Earlier today']].forEach(function (dd) {
+        var date = denverDateStr(dd[0]), list = HISTLIST.filter(function (h) { return h.date === date; }); if (!list.length) return;
+        var sv = SERVICES.filter(function (s) { return s.only === date && list.some(function (h) { return histKey(h) === s.key; }); });
+        if (!sv.length) return;
+        var t0 = day0 + dd[0] * 86400 + Math.min.apply(null, sv.map(function (s) { return s.start - 10; })) * 60, t1 = day0 + dd[0] * 86400 + Math.max.apply(null, sv.map(function (s) { return s.end; })) * 60;
+        var bad = list.filter(function (h) { return !h.ok; }).length, v = spct(t1, 0, A2, B2)[0];
+        rowsH += laneH(dd[1], trk(segH(t0, t1, A2, B2) + (narrow ? '' : '<span class="cap m" style="left:' + (v + 1.2).toFixed(2) + '%">' + plural(list.length, 'service') + '</span>')), bad ? bad + ' with notes' : 'Clean', bad ? 'w2' : '');
+      });
+      var SM = { 'Ready': ['Ready', 'g'], 'Done': ['Done', ''], 'Setting up': ['Setting up', ''], 'Info in': ['Info in', ''], 'Needs info': ['Waiting on info', 'w'], 'Needs upload': ['Sets up later', ''], 'Replay': ['Sets up later', ''],
+        'Replay missing': ['Not scheduled', 'w'], 'Replay set': ['Scheduled', 'g'], 'Not set': ['Not set up', 'w'] };
+      weekRows().filter(function (r) { return r.daysAway <= 6; }).slice(0, 7).forEach(function (r) {
+        var t0 = day0 + r.daysAway * 86400 + (r.start - 10) * 60, len = ((r.svc.end - r.svc.start) + 10) * 60 * (r.times ? r.times.length : 1), t1 = t0 + len;
+        var going = r.daysAway === 0 && m >= r.start - 10, p = spct(t0, 0, A2, B2)[0], p1 = spct(t1, 0, A2, B2)[0];
+        var wd = r.daysAway === 0 ? 'Today' : r.daysAway === 1 ? 'Tomorrow' : new Date(r.date + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short' });
+        var title = r.title && r.title !== 'Waiting for info' ? r.title : r.replay ? replayOf(r) : r.times ? r.times.join(', ').replace(/ (am|pm)/g, '') : '';
+        var cap = !title || narrow ? '' : p < 58 ? '<span class="cap" style="left:' + (p1 + 1.2).toFixed(2) + '%">' + esc(title) + '</span>' : '<span class="cap" style="right:' + (100 - p + 1.2).toFixed(2) + '%">' + esc(title) + '</span>';
+        var st = SM[r.status] || [r.status, ''];
+        rowsH += laneH(narrow ? wd.slice(0, 3) + (r.times ? ' ×' + r.times.length : ' ' + shortClock(r.start)) : wd + (r.times ? ', ' + plural(r.times.length, 'service') : ' ' + clock(r.start)), trk(segH(t0, t1, A2, B2, going ? '' : 'p') + cap), narrow ? st[0].replace('Waiting on info', 'No info').replace('Sets up later', 'Later') : st[0], st[1]);
+      });
+      html = scoreH(ticks, spct(nowT, 0, A2, B2)[0], 'Now', grpH('On air', true) + (rowsH || laneH('Nothing scheduled', trk(''), '')));
+      foot = '<p>Setup, sign-in checks and recording copies run on their own. You only hear about them if one doesn’t.</p>' + (lastStatusTime ? '<span>The church Mac checked in ' + ago(lastStatusTime) + '.</span>' : '');
+    }
+    setHTML('score', html); setHTML('foot3', foot);
+    box.setAttribute('role', 'img'); box.setAttribute('aria-label', $('say').textContent + ' ' + $('sub3').textContent);
+  }
+
+  // Reports: the newest service that has a saved record, drawn the same way, finished.
+  function renderReport() {
+    var box = $('rep'); if (!box) return;
+    var pick = null; HISTLIST.slice(0, 8).some(function (x) { var L = LOGS[x.date + '_' + histKey(x)]; if (L && L.rows && L.rows.length) { pick = [x, L]; return true; } return false; });
+    if (!pick) { box.hidden = true; $('rep-title').hidden = false; return; }
+    var h = pick[0], L = pick[1], A = L.from - 360, B = L.to + 720, day0 = L.from - (L.start - 10) * 60, narrow = ($('v-history').clientWidth || 900) < 620;
+    var list = L.rows.map(function (r) { return { t: L.from + r[0] * 60, atemOn: r[1], obsOn: r[2], rec: r[3], hd: r[4], sp: r[5], mb: r[6] }; });
+    var lane = function (flag, c) { var r = runsOf(list, flag), s = ''; r.runs.forEach(function (x) { s += segH(x[0], x[1], A, B, c); }); return s; };
+    var bm = backupMarks(L.feed || [], A, B, L.to), inner = grpH('Sending', true);
+    inner += laneH('ATEM', trk(lane('atemOn')), '');
+    inner += laneH(narrow ? 'Backup' : 'OBS backup', trk(lane('obsOn', 'sb') + bm[0]), bm[1] ? (narrow ? bm[1] + ' min' : 'Carried ' + bm[1] + ' min') : '', bm[1] ? 'w2' : '');
+    var up = list.filter(function (x) { return x.obsOn && x.mb; }).map(function (x) { return [x.t, x.mb]; });
+    if (up.length > 1) { var avg = up.reduce(function (s, p) { return s + p[1]; }, 0) / up.length; inner += laneH('Upload rate', areaH(up, A, B, 'u'), avg.toFixed(1) + (narrow ? '' : ' Mbps average'), '', ' sc-w u'); }
+    var pts = (L.viewers || []).map(function (v) { return [day0 + v[0] * 60, v[1]]; });
+    if (pts.length > 1) { inner += grpH('Watching') + laneH('YouTube', areaH(pts, A, B), h.peakViewers ? h.peakViewers.toLocaleString('en-US') + (narrow ? '' : ' at the peak') : '', 'g', ' sc-w'); }
+    if (list.some(function (x) { return x.sp; })) inner += grpH('Reaching') + laneH('Spanish', trk(lane('sp')), '');
+    inner += grpH('Keeping') + laneH('HyperDeck', trk(lane('hd', 'ik')), '') + laneH(narrow ? 'OBS rec' : 'OBS recording', trk(lane('rec', 'ik')), h.recordingGapMin ? h.recordingGapMin + ' min missing' : '', h.recordingGapMin ? 'w2' : '');
+    var date = new Date(h.date + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' });
+    var say = !h.reports ? 'No reports arrived for this service.' : h.bothDownMin ? 'Viewers saw nothing for ' + plural(h.bothDownMin, 'minute') + '.' : (h.onTime ? 'A clean service' : 'It started late') + (bm[1] ? ', with ' + plural(bm[1], 'minute') + ' on the backup.' : '.');
+    var sub = (h.peakViewers ? h.peakViewers.toLocaleString('en-US') + ' people were watching on YouTube at the peak. ' : '') + (h.alerts ? plural(h.alerts, 'alert') + ' went to your phone.' : 'No alerts went to your phone.');
+    box.innerHTML = '<div class="lead3 rep-head"><div class="lead3-t"><p class="kick">' + esc(date + ', ' + L.label) + '</p><h1 class="say">' + esc(say) + '</h1><p class="sub3">' + esc(sub) + '</p></div></div>' +
+      '<div class="score" role="img" aria-label="' + esc(say) + '">' + scoreH(svcTicks(L.start, Math.round((L.to - day0) / 60), day0, A, B), null, '', inner) + '</div>';
+    box.hidden = false; $('rep-title').hidden = true;
   }
 
   var savedView = (location.hash || '').replace('#', ''); if (VIEWS.indexOf(savedView) < 0) { try { savedView = localStorage.getItem('view') || 'now'; } catch (e) { savedView = 'now'; } }
   showView(savedView, false);
   window.addEventListener('hashchange', function () { showView((location.hash || '#now').slice(1), false); });
-  var rzMap; window.addEventListener('resize', function () { clearTimeout(rzMap); rzMap = setTimeout(renderMap, 120); });
+  var rzMap; window.addEventListener('resize', function () { clearTimeout(rzMap); rzMap = setTimeout(function () { renderMap(); renderScore(); renderReport(); }, 120); });
   if (document.fonts) document.fonts.ready.then(renderMap);
-  renderNow(); renderMap();
+  renderNow(); renderMap(); renderScore();
 })();
 </script>
 </body>

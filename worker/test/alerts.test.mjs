@@ -213,4 +213,11 @@ let fails = 0; const ok = (name, cond, extra) => { if (!cond) fails++; console.l
   ok('speaker: given after the service', r.ended === true && r.speaker === 'Pastor Jared Nieman', r);
   const pend = await (await W.fetch(new Request('https://w.example/prep/pending'), env, { waitUntil() {} })).text();
   ok('speaker: never in /prep/pending', !pend.includes('Nieman'), pend.slice(0, 200)); }
+// The service record: /log answers with the saved record, or with the viewer samples so far while a service is on.
+{ const env = mkEnv(); const get = async q => (await W.fetch(new Request('https://w.example/log' + q), env, { waitUntil() {} })).json();
+  ok('log: needs a date and key', (await get('?date=x')).ok === false);
+  await env.STATE.put('svc_2026-12-20_sun9', JSON.stringify({ yt: true, peak: 212, v: [[545, 180], [550, 212]] }));
+  let g = await get('?date=2026-12-20&key=sun9'); ok('log: during a service, the samples so far', g.ok && g.pending && g.viewers.length === 2);
+  await env.STATE.put('log_2026-12-20_sun9', JSON.stringify({ date: '2026-12-20', key: 'sun9', rows: [[0, 1, 1, 1, 1, 1, 5.8]], feed: [], viewers: [[545, 180]] }));
+  g = await get('?date=2026-12-20&key=sun9'); ok('log: after the service, the saved record', g.ok && !g.pending && g.rows.length === 1); }
 Date.now = RD; console.log(fails ? fails + ' FAILED' : 'all passed'); process.exit(fails ? 1 : 0);

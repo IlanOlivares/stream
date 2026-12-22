@@ -773,6 +773,8 @@ async function trackService(env, ts) {
   const key = 'svc_' + denverDate(ts) + '_' + svc.key;
   const cur = JSON.parse(await env.STATE.get(key) || '{}');
   if (yt && yt.live) { cur.yt = true; if (yt.viewers != null) cur.peak = Math.max(cur.peak || 0, yt.viewers); }
+  // One viewer sample every 5 minutes (minute of the day, viewers), kept for the service record. Same write as before.
+  try { if (yt && yt.live && yt.viewers != null) { cur.v = (cur.v || []).concat([[now.min, yt.viewers]]).slice(-60); } } catch {}
   await env.STATE.put(key, JSON.stringify(cur), { expirationTtl: 2 * 86400 });
   return 'tracked';
 }
@@ -807,6 +809,14 @@ async function writeHistory(env, ts) {
   hist.unshift(entry);
   await env.STATE.put('history', JSON.stringify(hist.slice(0, 200)));
   await env.STATE.put(flag, '1', { expirationTtl: 2 * 86400 });
+  // The service record: the minute-by-minute reports the summary above was boiled down from, kept so the dashboard
+  // can draw the service as lines over time (GET /log?date=&key=). One write per service; never blocks the summary.
+  try {
+    const tl = rows.map(x => [Math.round((x.time - from) / 60), atemOn(x.j) ? 1 : 0, obsOn(x.j) ? 1 : 0, x.j.obs_rec && x.j.obs_rec !== 'Stopped' ? 1 : 0,
+      /^record/i.test(x.j.hd_status || '') ? 1 : 0, x.j.spanish && x.j.spanish !== 'Off-Air' ? 1 : 0, Math.round((parseFloat(x.j.kbps) || 0) / 100) / 10]);
+    await env.STATE.put('log_' + date + '_' + svc.key, JSON.stringify({ date, key: svc.key, label: svc.label, from: Math.round(from), to: Math.round(to), start: svc.start, end: svc.end,
+      rows: tl, feed: feedLog.map(e => ({ t: e.t, from: e.from, to: e.to })), viewers: cur.v || [], entry }), { expirationTtl: 400 * 86400 });
+  } catch {}
   await notify(summaryText(entry, feedLog), 'summary', { Priority: 'low' }).catch(() => {});
   return 'written';
 }
@@ -1991,6 +2001,15 @@ export default {
     }
     const json = (o, age) => new Response(JSON.stringify(o), { headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json', 'cache-control': 'public, max-age=' + (age || 30) } });
     if (path === '/feed') return json(await feedInfo(env));
+    // The service record for one service (date=YYYY-MM-DD, key=sun9...). While a service is on, only the viewer samples so far.
+    if (path === '/log') {
+      const q = new URL(req.url).searchParams, date = q.get('date') || '', key = q.get('key') || '';
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^[a-z0-9]{1,16}$/i.test(key)) return json({ ok: false, error: 'date and key are required' });
+      const log = await env.STATE.get('log_' + date + '_' + key);
+      if (log) return json(Object.assign({ ok: true }, JSON.parse(log)), 300);
+      const cur = JSON.parse(await env.STATE.get('svc_' + date + '_' + key) || '{}');
+      return json({ ok: true, pending: true, date, key, viewers: cur.v || [] }, 60);
+    }
     if (path === '/chat') return chatRoute(req, env, ctx);
     if (path === '/files') return filesRoute(req, env);
     if (path === '/schedule/today') return json({ date: denverDate(Date.now()), services: TODAY, checks: { destinations: DEST_CHECKS.map(c => ({ min: c.min, until: c.until, label: c.label, pre: c.pre, on: Object.keys(c.on || {}), off: Object.keys(c.off || {}), add: Object.keys(c.add || {}) })), youtube: YT_CHECKS, restart: RESTART_REMINDERS } }, 60);

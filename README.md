@@ -38,3 +38,18 @@ checks: if Companion's Health Check doesn't arrive 5 minutes after it's due, it 
 From the schedule the worker works out every check (Check = start − 30, Go = start − 10, Live Check, End, KTSM off
 after the 9:00, all destinations off 10 minutes after the day's last service, restart reminders, the day-before
 check). `GET /schedule/today` on the worker shows what it worked out for today.
+
+## Dashboard v3 (Dec 21, 2026)
+
+The dashboard was redrawn around time. `index.html` now opens with a kicker, one sentence and one line under it, then
+"the score": every source, destination and recording as a line over the service on one shared clock, with a line marking
+now (solid = happened, pale = planned, dotted = not known because the church Mac went quiet). Between services the same
+drawing shows the week. Tabs are Now, Reports and Tools; the Week tab was folded into Now. The page follows the device's
+light or dark setting.
+
+- `classic.html` is the previous dashboard, kept as a fallback: https://ilanolivares.github.io/stream/classic.html
+- Worker: after each service the minute-by-minute reports behind the summary are saved as a service record
+  (`log_<date>_<key>` in KV, one write per service) and served at `GET /log?date=YYYY-MM-DD&key=sun9`. During a
+  service the same address returns the 5-minute viewer samples so far. Reports draws the newest saved record.
+- Not built yet from the design canvas: the new two-step info form, the reworded phone messages, the video room wall
+  screen, the year page, the Monday note and the draggable report line.
