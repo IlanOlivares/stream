@@ -778,9 +778,18 @@ async function checkEmergency(env, ts) {
 // ---------- Service history: one summary per service, kept for the status page ----------
 // During each service the worker notes YouTube's peak viewers every 5 minutes; 10 minutes after it ends, it
 // writes a summary from Companion's minute-by-minute status reports.
+function destName(c) {
+  const n = c.name || '';
+  if (/youtube/i.test(c.platform) || /youtube/i.test(n)) return 'YouTube';
+  if (/facebook post/i.test(n)) return 'Facebook Post';
+  if (/^facebook/i.test(c.platform)) return 'Facebook';
+  if (/subsplash/i.test(n)) return 'Church App';
+  if (/ktsm/i.test(n)) return 'KTSM';
+  return n || c.platform;
+}
 async function trackService(env, ts) {
   const now = denverClock(ts);
-  const svc = SERVICES.find(x => x.day === now.day && now.min >= x.start && now.min < x.end && applies(x, ts));
+  const svc = SERVICES.find(x => x.day === now.day && now.min >= x.start - 10 && now.min < x.end && applies(x, ts));
   if (!svc || now.min % 5 || !env.YOUTUBE_API_KEY) return 'nothing due';
   const yt = await youtubeStatus(env, ts).catch(() => null);
   const key = 'svc_' + denverDate(ts) + '_' + svc.key;
@@ -788,6 +797,13 @@ async function trackService(env, ts) {
   if (yt && yt.live) { cur.yt = true; if (yt.viewers != null) cur.peak = Math.max(cur.peak || 0, yt.viewers); }
   // One viewer sample every 5 minutes (minute of the day, viewers), kept for the service record. Same write as before.
   try { if (yt && yt.live && yt.viewers != null) { cur.v = (cur.v || []).concat([[now.min, yt.viewers]]).slice(-60); } } catch {}
+  // Which destinations Restream had on, noted when it changes ([minute of the day, names]), so the dashboard can draw
+  // when each one really joined and left. destsTo is the last minute it was checked.
+  try {
+    const on = (await readChannels(env)).filter(c => c.enabled).map(destName).filter((x, i, l) => l.indexOf(x) === i).sort(), l = cur.d || [];
+    if (!l.length || l[l.length - 1][1].join() !== on.join()) cur.d = l.concat([[now.min, on]]).slice(-40);
+    cur.dt = now.min;
+  } catch {}
   await env.STATE.put(key, JSON.stringify(cur), { expirationTtl: 2 * 86400 });
   return 'tracked';
 }
@@ -834,7 +850,7 @@ async function writeHistory(env, ts) {
     const tl = rows.map(x => [Math.round((x.time - from) / 60), atemOn(x.j) ? 1 : 0, obsOn(x.j) ? 1 : 0, x.j.obs_rec && x.j.obs_rec !== 'Stopped' ? 1 : 0,
       /^record/i.test(x.j.hd_status || '') ? 1 : 0, x.j.spanish && x.j.spanish !== 'Off-Air' ? 1 : 0, Math.round((parseFloat(x.j.kbps) || 0) / 100) / 10]);
     await env.STATE.put('log_' + date + '_' + svc.key, JSON.stringify({ date, key: svc.key, label: svc.label, from: Math.round(from), to: Math.round(to), start: svc.start, end: svc.end,
-      rows: tl, feed: feedLog.map(e => ({ t: e.t, from: e.from, to: e.to })), viewers: cur.v || [], entry }), { expirationTtl: 400 * 86400 });
+      rows: tl, feed: feedLog.map(e => ({ t: e.t, from: e.from, to: e.to })), viewers: cur.v || [], dests: cur.d || [], destsTo: cur.dt || null, entry }), { expirationTtl: 400 * 86400 });
   } catch {}
   await notify(summaryText(entry, feedLog), 'summary', { Priority: 'low' }).catch(() => {});
   return 'written';
@@ -2042,7 +2058,7 @@ export default {
       const log = await env.STATE.get('log_' + date + '_' + key);
       if (log) return json(Object.assign({ ok: true }, JSON.parse(log)), 300);
       const cur = JSON.parse(await env.STATE.get('svc_' + date + '_' + key) || '{}');
-      return json({ ok: true, pending: true, date, key, viewers: cur.v || [] }, 60);
+      return json({ ok: true, pending: true, date, key, viewers: cur.v || [], dests: cur.d || [], destsTo: cur.dt || null }, 60);
     }
     if (path === '/chat') return chatRoute(req, env, ctx);
     if (path === '/files') return filesRoute(req, env);

@@ -227,4 +227,10 @@ let fails = 0; const ok = (name, cond, extra) => { if (!cond) fails++; console.l
   const env2 = mkEnv(), late = []; for (let t = T('2026-12-16T18:20:00-07:00') / 1000; t <= T('2026-12-16T20:20:00-07:00') / 1000; t += 60) late.push({ time: t, message: JSON.stringify({ live: '1', t: String(t), comp_up: '3000', atem_stream: true, obs_stream: 'Streaming' }) });
   world = { topics: { status: late, alerts: [] } }; at('2026-12-16T20:20:10-07:00'); await run(env2, '2026-12-16T20:20:00-07:00');
   ok('history: a service running long still waits', !(await env2.STATE.get('history')), await env2.STATE.get('history')); }
+// Destinations: noted when they change, from 10 minutes before the start, and carried into the service record.
+{ const env = mkEnv(); env.YOUTUBE_API_KEY = 'k'; sent = []; const ch = on => [{ id: 1, displayName: 'Abundant Church', streamingPlatformId: 5, enabled: true }, { id: 2, displayName: 'KTSM', streamingPlatformId: 1, enabled: on }];
+  world = { topics: { status: [], alerts: [] }, channels: ch(false), upcoming: [] };
+  for (const [m, on] of [['08:50', false], ['08:55', false], ['09:00', true], ['09:05', true]]) { world.channels = ch(on); at(`2026-12-13T${m}:10-07:00`); await run(env, `2026-12-13T${m}:00-07:00`); }
+  const g = await (await W.fetch(new Request('https://w.example/log?date=2026-12-13&key=sun9'), env, { waitUntil() {} })).json();
+  ok('destinations: noted only when they change', JSON.stringify(g.dests) === JSON.stringify([[530, ['YouTube']], [540, ['KTSM', 'YouTube']]]) && g.destsTo === 545, g); }
 Date.now = RD; console.log(fails ? fails + ' FAILED' : 'all passed'); process.exit(fails ? 1 : 0);

@@ -62,3 +62,8 @@ light or dark setting.
 - Worker: every phone message now carries its kind as the ntfy title (Needs you now, Heads up, Resolved, Ready, On air,
   Service info, Report); message text is unchanged. The info form took the dashboard's look; its questions, fields and
   submission are unchanged (it already reads uploaded notes and drafts the outline, title and description).
+- Problem wording lives in one table, `tell()` in `index.html`: what is wrong, what to do, how serious, and whether the
+  video room can fix it. The headline, the list and the copy button all read from it.
+- Destinations: every 5 minutes from 10 minutes before a service, the worker notes which channels Restream has turned on
+  (`dests` in `/log`, saved with the service record). Solid = Restream had it on. It doesn't prove the picture arrived.
+- Tools draws the last 12 hours from the church Mac's reports. A gap means the Mac was quiet or that device wasn't answering.

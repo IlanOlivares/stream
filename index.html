@@ -400,7 +400,7 @@
   .sub3 { margin: 14px 0 0; font-size: 18px; color: var(--ink-2); max-width: 760px; }
   .needs { margin-top: 22px; gap: 0; border-top: 1px solid var(--line); max-width: 760px; }
   .needs li, .needs li.info { background: none; border-radius: 0; color: var(--ink); padding: 13px 0 13px 14px; border-bottom: 1px solid var(--line); border-left: 3px solid var(--sun); }
-  .needs li.info { border-left-color: var(--line-2); }
+  .needs li.info { border-left-color: var(--line-2); } .needs li.crit { border-left-color: var(--rose); } .needs li b { font-weight: 600; }
   .needs li::before { display: none; } .needs li.ok { display: none; }
   .needs:not(:has(li:not(.ok))) { display: none; }
   .pv { margin: 0; flex: 0 0 300px; max-width: 100%; }
@@ -461,6 +461,15 @@
   .er3 { display: grid; grid-template-columns: 200px minmax(0, 1fr) minmax(0, 1.4fr); column-gap: 24px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--line); }
   .er3 b { font-weight: 600; } .er3 span { font-size: 14px; color: var(--ink-2); }
   #s-rate:has(#br-chart > .empty) { display: none; } /* only during and after a service */
+  .sc-t i.wm { min-width: 14px; } .sc-t i.p.wm { opacity: .45; }
+  ul.wk3 { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+  ul.wk3 li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 14px; padding: 15px 0; border-bottom: 1px solid var(--line); }
+  ul.wk3 div { grid-column: 1; } ul.wk3 b { font-weight: 600; font-size: 17px; margin-right: 8px; } ul.wk3 div span { font-size: 15px; color: var(--ink-2); }
+  ul.wk3 p { grid-column: 1; margin: 0; font-size: 15px; color: var(--ink-2); }
+  ul.wk3 em { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-style: normal; font-size: 14px; color: var(--ink-2); } ul.wk3 em.g { color: var(--mint-ink); font-weight: 600; } ul.wk3 em.w { color: var(--sun-ink); font-weight: 600; }
+  .tl-links { margin-top: 56px; padding-top: 28px; } .tl-links #links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 56px; align-items: start; } .tl-links .lgroup { margin: 0; }
+  @media (max-width: 820px) { .tl-links #links { grid-template-columns: minmax(0, 1fr); } }
+  #s-rate { margin-top: 48px; }
   ul.hist3 { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
   @media (max-width: 820px) {
     .add { width: 36px; flex: none; padding: 0; }
@@ -560,15 +569,8 @@
 
   <!-- Tools -->
   <main id="v-tools" class="view" hidden>
-    <h2 class="big">Tools</h2>
-    <div class="two">
-      <section class="card" aria-label="Links"><div id="links"></div></section>
-      <div style="display:flex;flex-direction:column;gap:18px">
-        <section class="card" id="s-mac" aria-labelledby="h-mac"><h2 id="h-mac">Church Mac <span class="note" id="mac-note" style="font-weight:400"></span></h2>
-          <div class="health" id="health">
-            <div class="hrow" id="t-obsapp"><div class="top"><span class="lbl">OBS</span><span class="state">—</span></div><div class="sub"></div><div class="meta"></div></div>
-            <div class="hrow" id="t-mac"><div class="top"><span class="lbl">Last Restart</span><span class="state">—</span></div><div class="sub"></div><div class="meta"></div></div>
-          </div></section>
+    <div class="lead3 rep-head"><div class="lead3-t"><p class="kick" id="tl-kick">The last 12 hours</p><h1 class="say" id="tl-say">Checking in…</h1><p class="sub3" id="tl-sub"></p></div></div>
+    <div class="score" id="tl-score"></div>
         <section class="card" id="s-rate" aria-labelledby="h-rate"><h2 id="h-rate">Upload Rate <span class="note" id="br-note" style="font-weight:400">Last 2½ hours</span></h2>
           <div class="chart" id="br-chart"><div class="empty">Appears during services, one point a minute.</div></div>
           <div class="feedbar" id="feedbar" aria-label="Which Feed Viewers Saw" style="margin-top:16px">
@@ -576,13 +578,17 @@
             <div class="ribbon" id="fb-ribbon" role="img"></div>
             <div class="ticks" id="fb-ticks"></div>
           </div></section>
-      </div>
-    </div>
+    <section class="card tl-links" aria-label="Links"><div id="links"></div></section>
   </main>
 
   <!-- Data model: the detailed tiles the status logic writes to; the views above read from them. -->
   <div id="model" aria-hidden="true">
     <p id="hello"></p>
+        <section class="card" id="s-mac" aria-labelledby="h-mac"><h2 id="h-mac">Church Mac <span class="note" id="mac-note" style="font-weight:400"></span></h2>
+          <div class="health" id="health">
+            <div class="hrow" id="t-obsapp"><div class="top"><span class="lbl">OBS</span><span class="state">—</span></div><div class="sub"></div><div class="meta"></div></div>
+            <div class="hrow" id="t-mac"><div class="top"><span class="lbl">Last Restart</span><span class="state">—</span></div><div class="sub"></div><div class="meta"></div></div>
+          </div></section>
         <section class="card" id="s-run" aria-labelledby="run-title"><h2><span id="run-title">Run Sheet</span> <span class="note" id="run-next" style="font-weight:400"></span></h2><ol class="steps-run" id="steps"></ol></section>
         <section class="card" id="svc" aria-label="Service">
           <div class="k" id="svc-k"></div>
@@ -1089,7 +1095,7 @@
       { label: 'Message Outline', href: p && p.outline, note: 'Subsplash Notes', missing: 'Not sent yet' },
       { label: 'Spanish Stream', href: es, note: 'YouTube, Abundant Español', missing: 'Created the day before' }
     ]);
-    linkGroup(box, 'Team Tools', '', [
+    linkGroup(box, 'Pages', '', [
       { label: 'Service Info Form', href: formHref(), note: 'Send the week\'s series and outline' },
       { label: 'Viewer Report', href: 'report.html', note: 'Monthly, for leadership' },
       { label: 'The Year on One Page', href: 'year.html', note: 'Every service on record as a line' },
@@ -1138,7 +1144,8 @@
     var obsOn = j.obs_stream && j.obs_stream !== 'Off-Air', atemOn = j.atem_stream === true || j.atem_stream === 'true';
     var k = parseFloat(j.kbps);
     hist.push({ t: msg.time, obs: obsOn && !isNaN(k) ? k / 1000 : null, atemOn: atemOn, cache: parseFloat(j.atem_cache), obsOn: !!obsOn,
-      rec: !!(j.obs_rec && j.obs_rec !== 'Stopped'), hd: /^record/i.test(j.hd_status || ''), sp: !!(j.spanish && j.spanish !== 'Off-Air') });
+      rec: !!(j.obs_rec && j.obs_rec !== 'Stopped'), hd: /^record/i.test(j.hd_status || ''), sp: !!(j.spanish && j.spanish !== 'Off-Air'),
+      up: true, cO: j.obs_conn === undefined ? null : j.obs_conn === 'good', cA: j.atem_conn === undefined ? null : j.atem_conn === 'good', cS: j.sp_conn === undefined ? null : j.sp_conn === 'good', cH: j.hd_conn === undefined ? null : j.hd_conn === 'good' });
     hist.sort(function (x, y) { return x.t - y.t; });
     if (hist.length > 900) hist.shift();
   }
@@ -1292,7 +1299,7 @@
     document.body.classList.toggle('mode-live', m === 'live'); document.body.classList.toggle('mode-setup', m === 'setup');
     if (near) loadSetup();
   }
-  function tick() { renderStatus(); markFeeding(); renderEquipment(); renderHero(); renderRun(); renderVerdict(); applyMode(); renderNow(); renderMap(); renderScore(); }
+  function tick() { renderStatus(); markFeeding(); renderEquipment(); renderHero(); renderRun(); renderVerdict(); applyMode(); renderNow(); renderMap(); renderScore(); renderTools(); }
 
   // Ring the feed Restream is actually using (worker's feed detection).
   function markFeeding() {
@@ -1573,6 +1580,7 @@
       if (curView === 'tools') renderChart();
       if (curView === 'now') { renderMap(); renderScore(); }
       if (curView === 'history') renderReport();
+      if (curView === 'tools') renderTools();
       window.scrollTo(0, 0);
     }
     clearTimeout(swapTimer);
@@ -1741,18 +1749,52 @@
     var d = Math.round(min / 1440); return [d, 'days'];
   }
   // The headline names the one problem: "Spanish stream needs" (the caller adds "a look.").
-  function subjectOf(p) {
-    var named = [[/Spanish stream|^Spanish Stream/, 'The Spanish stream'], [/English stream/, 'The English stream'], [/isn.t recording|^OBS Recording/, 'The OBS recording'], [/^OBS Backup/, 'The OBS backup'], [/^OBS App/, 'OBS on the church Mac'], [/^ATEM/, 'The ATEM'],
-      [/^HyperDeck/, 'The HyperDeck'], [/interpreter/, 'The interpreter’s mic'], [/^No sound/, 'The sound'], [/YouTube isn.t showing/, 'YouTube'], [/Restream/, 'Restream'], [/status feed|^No report|^No Update/, 'The church Mac']];
-    for (var i = 0; i < named.length; i++) if (named[i][0].test(p)) return named[i][1] + ' needs';
-    return 'One thing needs';
+  // Every problem in plain words: what is wrong (the headline) and what to do about it (the line below, which is also
+  // what the copy button sends to the video room). sev: 0 viewers are losing something, 1 a copy or a language is
+  // missing, 2 worth a look. room: someone in the video room can fix it.
+  function untilHm(t) { var q = String(t).split(':').map(Number); return q[0] ? q[0] + ' h ' + q[1] + ' m' : q[1] + ' minutes'; }
+  function tell(p) {
+    var x = null, T = function (head, line, sev, room) { return { head: head, line: line, sev: sev, room: !!room, raw: p }; };
+    if (/^This page can.t reach/.test(p)) return T('This page is out of touch', 'What it shows may be out of date. Check this device’s connection.', 1);
+    if (/^No Update|^No report/.test(p) || /: no update\./.test(p)) return T('The church Mac has gone quiet', 'It last reported ' + (lastStatusTime ? ago(lastStatusTime) : 'a while ago') + '. Check that the Mac is awake and Companion is open.', 1, 1);
+    if (/^ATEM: not connected/.test(p)) return T('The ATEM isn’t answering', 'Companion can’t reach the ATEM. Check that it’s on and plugged into the network.', 1, 1);
+    if (/^ATEM: off/.test(p)) return T('The ATEM isn’t streaming', 'Start the stream on the ATEM.', 0, 1);
+    if (/^ATEM: live/.test(p)) return T('The ATEM’s upload is falling behind', 'The church’s internet isn’t keeping up, so viewers may see buffering. Check the network connection.', 1, 1);
+    if (/^OBS Backup: not connected|^OBS App: not running/.test(p)) return T('OBS isn’t answering', 'Open OBS on the church Mac.', 1, 1);
+    if (/^OBS Backup: off/.test(p)) return T('The OBS backup isn’t streaming', 'Press Start Streaming in OBS on the church Mac, so there’s a backup.', 1, 1);
+    if (/^OBS isn.t recording/.test(p)) return T('OBS isn’t recording', 'Press Start Recording in OBS on the church Mac.', 1, 1);
+    if (/^Spanish Stream: not connected/.test(p)) return T('The Spanish Mac isn’t answering', 'Check that it’s awake and OBS is open.', 1, 1);
+    if (/^Spanish Stream/.test(p)) return T('The Spanish stream isn’t on', 'Press Start Streaming in OBS on the Spanish Mac.', 1, 1);
+    if (/^HyperDeck: not recording/.test(p)) { x = /(\d+:\d+:\d+) left/.exec(p); return T('The HyperDeck isn’t recording', 'Press record on the HyperDeck.' + (x ? ' It has ' + untilHm(x[1]) + ' of space.' : ''), 0, 1); }
+    if (/^HyperDeck: no ssd/.test(p)) return T('The HyperDeck has no SSD', 'Put the SSD back in the HyperDeck.', 0, 1);
+    if (/^HyperDeck/.test(p)) return T('The HyperDeck isn’t answering', 'Check that it’s on and plugged into the network.', 1, 1);
+    if (/^OBS App: up/.test(p)) { x = /\((.*)\)/.exec(p); return T('The church Mac needs a restart', 'Restart it before the next service. ' + (x ? (/^running/.test(x[1]) ? 'OBS has been ' + x[1].replace(/, /g, ', with ') : 'OBS shows ' + x[1]) : 'OBS has been running a long time') + '.', 2, 1); }
+    if (/^Church Mac/.test(p)) return T('The church Mac needs a restart', 'Restart it before the next service: Apple menu, then Restart.', 2, 1);
+    if (/^Restream status/.test(p)) return T('Restream can’t be read', 'The destinations may be fine, but this page can’t confirm them right now.', 2);
+    if (/off in Restream/.test(p)) { x = p.split(/ (?:is|are) off/)[0].replace('Subsplash', 'Church App').split(', '); return T(x.length === 1 ? x[0] + ' is off in Restream' : x.length + ' destinations are off in Restream', (x.length === 1 ? 'Turn it on' : 'Turn on ' + x.slice(0, -1).join(', ') + ' and ' + x[x.length - 1]) + (/before Go Live/.test(p) ? ' before the stream starts.' : '. Viewers there can’t see the service.'), /before Go Live/.test(p) ? 1 : 0); }
+    if (/OBS backup since/.test(p)) { x = /since ([^.]*[ap]m)/i.exec(p); return T('Viewers are on the backup', 'OBS has carried the stream' + (x ? ' since ' + x[1] : '') + ', and viewers are fine. Start the ATEM’s stream again, then hold Return to ATEM in Companion.', 1, 1); }
+    if (/^YouTube isn.t showing/.test(p)) return T('YouTube isn’t showing the stream', 'Check the YouTube destination in Restream.', 0);
+    if (/English stream.s health/.test(p)) return T('YouTube viewers may see buffering', 'YouTube says it isn’t receiving a healthy stream.' + (/bad: (.+)$/.test(p) ? ' Its reason: ' + RegExp.$1.replace(/\.$/, '') + '.' : ''), 1, 1);
+    if (/Spanish stream.s health/.test(p)) return T('Spanish viewers may see buffering', 'YouTube says it isn’t receiving a healthy stream. Check OBS on the Spanish Mac.', 1, 1);
+    if (/^No sound/.test(p)) return T('The stream has no sound', 'Check the feed from the soundboard to the ATEM and the HyperDeck.', 0, 1);
+    if (/^The interpreter/.test(p)) return T('The interpreter’s mic is silent', 'Check that the mic is on and reaching the Spanish Mac.', 1, 1);
+    return T('One thing needs a look', p.replace(/\.?$/, '.'), 2);
+  }
+  // One entry per actual problem, worst first. Causes that show up twice are told once.
+  function toldNow() {
+    var list = problemsNow.map(tell), has = function (h) { return list.some(function (x) { return x.head === h; }); };
+    if (has('The ATEM isn’t streaming') && has('The OBS backup isn’t streaming')) list = [{ head: 'Nothing is streaming', line: 'Viewers have no picture. Start the stream on the ATEM, then Start Streaming in OBS on the church Mac.', sev: -1, room: true, raw: 'ATEM: off. Should be streaming' }].concat(list.filter(function (x) { return !/^The ATEM isn’t streaming|^The OBS backup isn/.test(x.head); }));
+    if (has('Viewers are on the backup')) list = list.filter(function (x) { return x.head !== 'The ATEM isn’t streaming'; });
+    if (has('OBS isn’t answering')) list = list.filter(function (x) { return x.head !== 'OBS isn’t recording'; });
+    var seen = {}; list = list.filter(function (x) { if (seen[x.head]) return false; seen[x.head] = 1; return true; });
+    return list.map(function (x, i) { x.i = i; return x; }).sort(function (x, y) { return x.sev - y.sev || x.i - y.i; });
   }
   // Where an alert is fixed: the form, Restream, or the Tools view. '' when there is nowhere to go.
   function fixLink(kind, textOf) {
     if (kind === 'form') return [formHref(), false];
     var rs = prep && prep.channel_links ? (prep.channel_links.Restream || prep.channel_links.restream) : '';
     if (kind === 'restream' || (kind === 'auto' && /Restream/.test(textOf))) return rs ? [rs, true] : null;
-    if (kind === 'auto' && /this device.s connection/.test(textOf)) return null;
+    if (kind === 'auto' && /this device.s connection|^(ATEM|HyperDeck|OBS|Spanish|No sound|The interpreter|YouTube|Restream is on)/.test(textOf)) return null; // the line already says what to do
     return kind === 'auto' ? ['#tools', false] : null;
   }
   function renderNow() {
@@ -1803,25 +1845,28 @@
       text('ready-note', items.length ? (left ? 'Setup runs on its own, every hour' : 'Checked ' + (setupInfo.at ? fmtTs(setupInfo.at) : 'just now')) : '');
     }
     // Needs you
-    var needs = problemsNow.map(function (p) { return ['', p, 'auto']; });
-    if (!lw && items.length && diffOk()) items.filter(function (i) { return !i.ok && !/replay/i.test(i.text); }).forEach(function (i) { needs.push(['', i.text, /Restream: .*turned on/.test(i.text) ? 'restream' : 'form']); });
+    var told = toldNow(), needs = told.map(function (x) { return [x.sev <= 0 ? 'crit' : '', x.line, 'auto', told.length > 1 ? x.head : '', x.raw]; });
+    // Before the info arrives every setup step is open for the same reason, so it's said once.
+    var noInfo = !lw && !title && svc && !svc.replay;
+    if (noInfo && diffOk()) needs.push(['', 'Send the service info for ' + svc.label.replace(/ (\d)/, ' at $1') + '. The stream, the links and Restream set themselves up from it.', 'form']);
+    else if (!lw && items.length && diffOk()) items.filter(function (i) { return !i.ok && !/replay/i.test(i.text); }).forEach(function (i) { needs.push(['', i.text, /Restream: .*turned on/.test(i.text) ? 'restream' : 'form']); });
     rows.filter(function (r) { return r.daysAway <= 3 && r.replay && r.status === 'Replay missing'; }).forEach(function (r) {
       needs.push([r.daysAway <= 1 ? '' : 'info', r.replayText ? rowDay(r) + '’s replay: ' + r.replayText.charAt(0).toLowerCase() + r.replayText.slice(1) + '.' : rowDay(r) + '’s replay isn’t scheduled in Restream yet.', 'restream']);
     });
     var curSvc = win || (lw ? a.s : null);
     rows.filter(function (r) { return r.daysAway <= 2 && !r.replay && r.status === 'Needs info' && !(curSvc && r.daysAway === 0 && r.svc === curSvc); }).slice(0, 1).forEach(function (r) {
-      if (!(items.length && left && !lw)) needs.push(['info', rowDay(r) + ' needs its service info.', 'form']);
+      if (!(noInfo && diffOk()) && !(items.length && left && !lw)) needs.push(['info', rowDay(r) + ' needs its service info.', 'form']);
     });
     if (restartNote) needs.push(['info', restartNote, 'auto']);
     if (!needs.length) needs.push(['ok', on ? 'Nothing right now. Alerts come to your phone if anything changes.' : (lastStatus ? 'Nothing right now. The equipment is connected and ready.' : 'Nothing right now.')]);
     else if (!problemsNow.length && lastStatus && !stale) needs.push(['ok', 'Equipment connected and ready.']);
     setHTML('needs', needs.map(function (x) {
-      var to = x[2] ? fixLink(x[2], x[1]) : null, body = esc(x[1]);
+      var to = x[2] ? fixLink(x[2], x[4] || x[1]) : null, body = x[3] ? '<span><b>' + esc(x[3]) + '.</b> ' + esc(x[1]) + '</span>' : esc(x[1]);
       if (to) body = '<a href="' + esc(to[0]) + '"' + (to[1] ? ' target="_blank" rel="noopener"' : '') + '><span>' + body + '</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></a>';
       return '<li' + (x[0] ? ' class="' + x[0] + '"' : '') + '>' + body + '</li>';
     }).join(''));
     document.querySelector('.now').classList.toggle('alert', problemsNow.length > 0);
-    var nb = $('badge-now'); nb.hidden = !problemsNow.length; nb.textContent = problemsNow.length;
+    var nb = $('badge-now'); nb.hidden = !told.length; nb.textContent = told.length;
     // Up next (computers)
     var cur = win || (lw ? a.s : null);
     var nxs = cur ? null : nextAfter(null);
@@ -1983,7 +2028,9 @@
     var m = o.m, svc = o.svc, kick, kc = '', html, sub = '';
     var en = yt && yt.live && yt.viewers != null ? yt.viewers : null, es = yt && yt.es && yt.es.live && yt.es.viewers != null ? yt.es.viewers : null;
     var watching = en != null ? en + (es || 0) : null, nowS = Date.now() / 1000;
-    var look = function () { return problemsNow.length === 1 ? esc(subjectOf(problemsNow[0])) + ' a look.' : problemsNow.length + ' things need a look.'; };
+    var told = toldNow(), T0 = told[0], more = told.length > 1 ? (told.length === 2 ? ' One more thing' : ' ' + (told.length - 1) + ' more things') + ' below.' : '';
+    // Names that open a sentence are lowered inside one: "On air, but the HyperDeck isn’t recording."
+    var low = function (h) { return h.replace(/^(The|Viewers|This|One|Nothing) /, function (w) { return w.toLowerCase(); }).replace(/^(\d)/, '$1'); };
     if (o.lw || o.win) {
       var eu = extendedUntil(), endMin = eu && o.on ? (eu - (nowS - o.n.sec)) / 60 : svc.end;
       var inMin = Math.round(m - svc.start), leftMin = Math.ceil(endMin - m), ppl = watching != null ? watching.toLocaleString('en-US') + (watching === 1 ? ' person' : ' people') : '';
@@ -1993,9 +2040,10 @@
       if (stale) {
         kc = 'warn'; html = 'I haven’t heard from the church Mac in ' + Math.max(3, Math.round((nowS - lastStatusTime) / 60)) + ' minutes.';
         sub = 'It last reported at ' + fmtTs(lastStatusTime) + '. The dotted stretch is what this page can’t see.' + (yt && yt.live ? ' YouTube still shows the stream as live, so viewers are most likely unaffected.' : '');
-      } else if (problemsNow.length) {
-        kc = /not recording|isn.t recording|saw nothing|not live|Should be streaming/i.test(problemsNow.join(' ')) ? 'bad' : 'warn';
-        html = (o.on ? 'On air. ' : 'Heads up. ') + look(); sub = o.on ? prog : '';
+      } else if (told.length) {
+        kc = T0.sev <= 0 ? 'bad' : 'warn';
+        html = esc(T0.sev === -1 || !o.on ? T0.head + '.' : T0.head === 'Viewers are on the backup' ? 'On air from the backup.' : 'On air, but ' + low(T0.head) + '.');
+        sub = (o.on ? prog : 'The service starts at ' + clock(svc.start) + '.') + more;
       } else if (o.on) { kc = 'live'; html = 'On air, and nothing needs you.'; sub = prog; }
       else if (o.win && o.win.replay) { html = 'The replay is on. Nothing needs you.'; sub = 'It plays from Restream until about ' + clock(svc.end) + '.'; }
       else if (svc.day === o.n.day && m >= svc.end) { html = 'Service is over. Nothing needs you.'; sub = 'Everything after this runs itself.'; }
@@ -2007,17 +2055,16 @@
     } else {
       var nx = nextAfter(null), dn = new Date(denverDateStr(nx.daysAway) + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long' });
       kick = new Date().toLocaleDateString('en-US', { timeZone: TZ, weekday: 'long' }) + ', ' + clock(Math.floor(m));
-      if (problemsNow.length) { kc = 'warn'; html = 'Heads up. ' + look(); }
+      if (told.length) { kc = 'warn'; html = esc(T0.head) + '.'; }
       else html = 'Off air until ' + (nx.daysAway === 0 ? clock(nx.s.start) + ' today' : (nx.daysAway === 1 ? 'tomorrow' : dn) + ' at ' + clock(nx.s.start).replace(/ (am|pm)$/, '')) + '.';
       sub = o.title ? o.title + (o.items.length && o.left ? ' is almost ready: ' + plural(o.left, 'step') + ' of setup to go, and they run on their own.' : o.items.length ? ' is set up and ready.' : ' is next.')
         : 'The service info for ' + nx.s.label.replace(/ (\d)/, ' at $1') + ' hasn’t been sent yet.';
     }
     var k = $('kick'); if (k.textContent !== kick) k.textContent = kick; k.className = 'kick' + (kc ? ' ' + kc : '');
     // During a service with something wrong: one tap copies a plain message for the people in the room.
-    var ROOM = /^(ATEM|OBS|HyperDeck|Spanish Stream|Church Mac|No Update|No report|No sound|The interpreter)|OBS backup since|Spanish Mac/;
-    var cb = $('copy3'), room = problemsNow.filter(function (x) { return ROOM.test(x); }), need = !!(o.lw || o.win) && room.length > 0;
+    var cb = $('copy3'), room = told.filter(function (x) { return x.room; }), need = !!(o.lw || o.win) && room.length > 0;
     cb.hidden = !need;
-    if (need) cb.setAttribute('data-msg', 'From the stream dashboard at ' + clock(Math.floor(m)) + ': ' + room.join('. ') + '.');
+    if (need) cb.setAttribute('data-msg', 'From the stream dashboard at ' + clock(Math.floor(m)) + ': ' + room.map(function (x) { return x.head + '. ' + x.line; }).join(' '));
     if ($('say').innerHTML !== html) setHTML('say', html);
     text('sub3', sub);
   }
@@ -2025,11 +2072,11 @@
   function spct(a, b, A, B) { var x = Math.max(0, Math.min(100, (a - A) / (B - A) * 100)), y = Math.max(0, Math.min(100, (b - A) / (B - A) * 100)); return [x, Math.max(0, y - x)]; }
   function segH(a, b, A, B, c) { if (!(b > a)) b = a + 1; if (b < A || a > B) return ''; var v = spct(a, b, A, B); return '<i' + (c ? ' class="' + c + '"' : '') + ' style="left:' + v[0].toFixed(2) + '%;width:' + v[1].toFixed(2) + '%"></i>'; }
   // Stretches of time a flag was on, from a time-ordered list of reports. A silence of more than 200 s ends a stretch.
-  function runsOf(list, flag) {
-    var out = [], cur = null, last = 0;
+  function runsOf(list, flag, gap) {
+    var out = [], cur = null, last = 0; gap = gap || 200;
     list.forEach(function (h) {
-      if (h[flag]) { if (cur && h.t - last <= 200) cur[1] = h.t; else { cur = [h.t, h.t]; out.push(cur); } }
-      else { if (cur && h.t - last <= 200) cur[1] = h.t; cur = null; }
+      if (h[flag]) { if (cur && h.t - last <= gap) cur[1] = h.t; else { cur = [h.t, h.t]; out.push(cur); } }
+      else { if (cur && h.t - last <= gap) cur[1] = h.t; cur = null; }
       last = h.t;
     });
     return { runs: out, open: !!cur, last: last };
@@ -2085,7 +2132,7 @@
     var n = nowDenver(), m = n.sec / 60, nowT = Math.floor(Date.now() / 1000), day0 = nowT - Math.floor(n.sec), today = denverDateStr(0);
     var win = inServiceWindow(), lwn = liveWindow(), a = activeService(), svc = win || (lwn ? a.s : null);
     if (svc && svc.only && svc.only !== today) svc = null;
-    var narrow = (box.clientWidth || 900) < 620, html, foot;
+    var narrow = (box.clientWidth || 900) < 620, html, foot, wk = [];
     if (svc) {
       var on = live && !stale, eu = extendedUntil(), endMin = eu && live ? (eu - day0) / 60 : svc.end;
       var go = day0 + (svc.start - 10) * 60, endT = day0 + endMin * 60, A = Math.min(go - 6 * 60, nowT - 4 * 60), B = endT + 12 * 60;
@@ -2128,9 +2175,14 @@
           if (d.name === 'Restream') { reach += laneH('Destinations', trk(''), narrow ? 'No update' : 'Can’t read Restream', 'w'); return; }
           if (d.cls === 'bad') { reach += laneH(d.name, trk(segH(Math.max(go, liveStart), nowT, A, B, 'x') + plan(go)), narrow ? 'Not live' : d.sub, 'b'); return; }
           if (d.cls !== 'on') return;
-          var solid = !live ? '' : stale && !(isYt && yt && yt.live) ? segH(liveStart, lastStatusTime, A, B) + segH(lastStatusTime, nowT, A, B, 'q') : segH(liveStart, nowT, A, B);
+          var LG = LOGS[today + '_' + svc.key], DL = live && !stale ? destLane(LG, d.name, day0, A, B, nowT, liveStart, true) : null;
+          var solid = DL ? DL[0] : !live ? '' : stale && !(isYt && yt && yt.live) ? segH(liveStart, lastStatusTime, A, B) + segH(lastStatusTime, nowT, A, B, 'q') : segH(liveStart, nowT, A, B);
           reach += laneH(d.name, trk(solid + plan(go)), stale && isYt && yt && yt.live ? (narrow ? 'Live' : 'Live, seen directly') : v, stale && isYt ? 'g' : '');
         });
+        // A destination that was on earlier in this service and is off now still gets its line.
+        var LG2 = LOGS[today + '_' + svc.key], shown = dests.filter(function (d) { return d.cls; }).map(function (d) { return d.name; });
+        if (live && LG2 && LG2.dests) { var was = {}; LG2.dests.forEach(function (x) { x[1].forEach(function (nm) { was[nm] = 1; }); });
+          Object.keys(was).filter(function (nm) { return shown.indexOf(nm) < 0; }).forEach(function (nm) { var w = destLane(LG2, nm, day0, A, B, nowT, liveStart, false); reach += laneH(nm, trk(w[0]), w[1] !== null ? (narrow ? 'Off ' : 'Turned off ') + shortClock(w[1]) : 'Off', ''); }); }
         if (svc.spanish || cls('t-sp') === 'on') {
           var ls = lane('sp'), spC = cls('t-sp');
           reach += laneH('Spanish', trk(ls.h + (ls.open || nowT < go + 300 ? plan(go + 300) : '') + (spC === 'bad' ? segH(Math.max(go + 300, ls.end || 0), nowT, A, B, 'x') : '')),
@@ -2169,13 +2221,51 @@
         var title = r.title && r.title !== 'Waiting for info' ? r.title : r.replay ? replayOf(r) : r.times ? r.times.join(', ').replace(/ (am|pm)/g, '') : '';
         var cap = !title || narrow ? '' : p < 58 ? '<span class="cap" style="left:' + (p1 + 1.2).toFixed(2) + '%">' + esc(title) + '</span>' : '<span class="cap" style="right:' + (100 - p + 1.2).toFixed(2) + '%">' + esc(title) + '</span>';
         var st = SM[r.status] || [r.status, ''];
-        rowsH += laneH(narrow ? wd.slice(0, 3) + (r.times ? ' ×' + r.times.length : ' ' + shortClock(r.start)) : wd + (r.times ? ', ' + plural(r.times.length, 'service') : ' ' + clock(r.start)), trk(segH(t0, t1, A2, B2, going ? '' : 'p') + cap), narrow ? st[0].replace('Waiting on info', 'No info').replace('Sets up later', 'Later') : st[0], st[1]);
+        wk.push([wd, r.times ? r.times.join(', ').replace(/ (am|pm)/g, '') : clock(r.start), r.times && title === r.times.join(', ').replace(/ (am|pm)/g, '') ? plural(r.times.length, 'service') : title, st, going]);
+        rowsH += laneH(narrow ? wd.slice(0, 3) + (r.times ? ' ×' + r.times.length : ' ' + shortClock(r.start)) : wd + (r.times ? ', ' + plural(r.times.length, 'service') : ' ' + clock(r.start)), trk(segH(t0, t1, A2, B2, going ? 'wm' : 'p wm') + cap), narrow ? st[0].replace('Waiting on info', 'No info').replace('Sets up later', 'Later') : st[0], st[1]);
       });
       html = scoreH(ticks, spct(nowT, 0, A2, B2)[0], 'Now', grpH('On air', true) + (rowsH || laneH('Nothing scheduled', trk(''), '')));
+      if (narrow) html = '<ul class="wk3">' + wk.map(function (w) { return '<li' + (w[4] ? ' class="on"' : '') + '><div><b>' + esc(w[0]) + '</b><span>' + esc(w[1]) + '</span></div><p>' + esc(w[2] || 'Title to come') + '</p><em class="' + w[3][1] + '">' + esc(w[3][0]) + '</em></li>'; }).join('') + '</ul>';
       foot = '<p>Setup, sign-in checks and recording copies run on their own. You only hear about them if one doesn’t.</p>' + (lastStatusTime ? '<span>The church Mac checked in ' + ago(lastStatusTime) + '.</span>' : '');
     }
     setHTML('score', html); setHTML('foot3', foot);
-    box.setAttribute('role', 'img'); box.setAttribute('aria-label', $('say').textContent + ' ' + $('sub3').textContent);
+    if (!svc && narrow) { box.removeAttribute('role'); box.removeAttribute('aria-label'); }
+    else { box.setAttribute('role', 'img'); box.setAttribute('aria-label', $('say').textContent + ' ' + $('sub3').textContent); }
+  }
+
+  // When each destination was on, from the worker's 5-minute samples of Restream: [html, minute it went off or null].
+  function destLane(L, name, day0, A, B, until, liveStart, onNow) {
+    var d = L && L.dests, h = '', on = null, offAt = null;
+    if (!d || !d.length) return [L ? segH(liveStart, until, A, B, 'q') : '', null];
+    var first = day0 + d[0][0] * 60;
+    if (first - liveStart > 400) h += segH(liveStart, first, A, B, 'q');
+    d.forEach(function (x) {
+      var t = Math.max(liveStart, day0 + x[0] * 60 - (x === d[0] ? 360 : 0)), has = x[1].indexOf(name) >= 0;
+      if (has && on === null) { on = t; offAt = null; } else if (!has && on !== null) { if (t > on) h += segH(on, t, A, B); on = null; offAt = x[0]; }
+    });
+    if (on !== null) { var e = onNow === false ? Math.min(until, day0 + (L.destsTo || d[d.length - 1][0]) * 60) : until; if (e > on) h += segH(on, e, A, B); }
+    return [h, offAt];
+  }
+  // Tools: each piece of equipment over the last 12 hours, from the church Mac's own reports (every 15 minutes between
+  // services, every minute during one). A line means it was answering; a gap means it wasn't, or the Mac was quiet.
+  function renderTools() {
+    var box = $('tl-score'); if (!box || !revealed) return;
+    var nowT = Math.floor(Date.now() / 1000), n = nowDenver(), day0 = nowT - Math.floor(n.sec), A = nowT - 12 * 3600, B = nowT, G = 40 * 60, narrow = (box.clientWidth || 900) < 620, s = lastStatus || {};
+    var list = hist.filter(function (h) { return h.t >= A; }), quiet = !lastStatusTime || nowT - lastStatusTime > G, off = [];
+    var row = function (name, flag, good, req) {
+      if (flag !== 'up' && !list.some(function (h) { return h[flag] !== null && h[flag] !== undefined; })) return '';
+      var r = runsOf(list, flag, G), last = list.length ? list[list.length - 1][flag] : false, ok = last && !quiet;
+      if (!ok && req) off.push(name);
+      return laneH(name, trk(r.runs.map(function (x, i) { return segH(x[0], i === r.runs.length - 1 && r.open && !quiet ? nowT : x[1], A, B, flag === 'up' ? 'ik' : ''); }).join('')), ok ? good : quiet ? 'Unknown' : req ? 'Not answering' : 'Off', ok || !req ? '' : 'w');
+    };
+    var upO = parseFloat(s.obs_since) ? 'Up ' + days(nowT - parseFloat(s.obs_since)) : 'Connected', space = s.hd_remaining && /:/.test(s.hd_remaining) ? hm(s.hd_remaining) + (narrow ? '' : ' free') : 'Connected';
+    var rows = row('Church Mac', 'up', lastStatusTime ? (narrow ? ago(lastStatusTime).replace(/ ago$/, '') : ago(lastStatusTime)) : '', true) + row('OBS', 'cO', narrow ? upO.replace('Up ', '') : upO, true) + row('ATEM', 'cA', narrow ? 'On' : 'Connected', true) + row('HyperDeck', 'cH', space, true) + row(narrow ? 'Spanish' : 'Spanish Mac', 'cS', narrow ? 'On' : 'Connected', false);
+    var t = [], h0 = Math.ceil((A - day0) / 3600), step = narrow ? 6 : 2;
+    for (var h = h0; day0 + h * 3600 < B; h++) if (((h % step) + step) % step === 0) t.push([spct(day0 + h * 3600, 0, A, B)[0], clock((((h % 24) + 24) % 24) * 60).replace(':00', '')]);
+    setHTML('tl-score', scoreH(t, 100, 'Now', grpH('Answering', true) + rows));
+    text('tl-say', !lastStatusTime ? 'No reports yet.' : quiet ? 'The church Mac has gone quiet.' : off.length === 0 ? 'Everything is answering.' : off.length === 1 ? (off[0] === 'OBS' ? '' : 'The ') + off[0] + ' isn’t answering.' : off.length + ' things aren’t answering.');
+    var cpu = parseFloat(s.cpu), mem = parseFloat(s.mem), disk = parseFloat(s.disk_mb);
+    text('tl-sub', quiet ? (lastStatusTime ? 'It last reported ' + ago(lastStatusTime) + '. Check that it’s awake and Companion is open.' : '') : (restartNote ? restartNote + ' ' : '') + (isNaN(cpu) || isNaN(mem) ? '' : 'OBS is using ' + Math.round(cpu) + '% of the processor and ' + (mem >= 1024 ? (mem / 1024).toFixed(1) + ' GB' : Math.round(mem) + ' MB') + ' of memory.') + (isNaN(disk) ? '' : ' The church Mac has ' + Math.round(disk / 1024) + ' GB free.'));
   }
 
   // Reports: the newest service that has a saved record, drawn the same way, finished.
@@ -2193,7 +2283,9 @@
     if (up.length > 1) { var avg = up.reduce(function (s, p) { return s + p[1]; }, 0) / up.length; inner += laneH('Upload rate', areaH(up, A, B, 'u'), avg.toFixed(1) + (narrow ? ' Mb' : ' Mbps average'), '', ' sc-w u'); }
     var pts = (L.viewers || []).map(function (v) { return [day0 + v[0] * 60, v[1]]; });
     if (pts.length > 1) { inner += grpH('Watching') + laneH('YouTube', areaH(pts, A, B), h.peakViewers ? h.peakViewers.toLocaleString('en-US') + (narrow ? '' : ' at the peak') : '', 'g', ' sc-w'); }
-    if (list.some(function (x) { return x.sp; })) inner += grpH('Reaching') + laneH('Spanish', trk(lane('sp')), '');
+    var dn = {}; (L.dests || []).forEach(function (x) { x[1].forEach(function (nm) { dn[nm] = 1; }); });
+    var reachR = Object.keys(dn).map(function (nm) { return laneH(nm, trk(destLane(L, nm, day0, A, B, L.to, L.from, true)[0]), ''); }).join('') + (list.some(function (x) { return x.sp; }) ? laneH('Spanish', trk(lane('sp')), '') : '');
+    if (reachR) inner += grpH('Reaching') + reachR;
     inner += grpH('Keeping') + laneH('HyperDeck', trk(lane('hd', 'ik')), '') + laneH(narrow ? 'OBS rec' : 'OBS recording', trk(lane('rec', 'ik')), h.recordingGapMin ? h.recordingGapMin + ' min missing' : '', h.recordingGapMin ? 'w2' : '');
     var date = new Date(h.date + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' });
     var say = !h.reports ? 'No reports arrived for this service.' : h.bothDownMin ? 'Viewers saw nothing for ' + plural(h.bothDownMin, 'minute') + '.' : (h.onTime ? 'A clean service' : 'It started late') + (bm[1] ? ', with ' + plural(bm[1], 'minute') + ' on the backup.' : '.');
@@ -2235,7 +2327,7 @@
   var savedView = (location.hash || '').replace('#', ''); if (VIEWS.indexOf(savedView) < 0) { try { savedView = localStorage.getItem('view') || 'now'; } catch (e) { savedView = 'now'; } }
   showView(savedView, false);
   window.addEventListener('hashchange', function () { showView((location.hash || '#now').slice(1), false); });
-  var rzMap; window.addEventListener('resize', function () { clearTimeout(rzMap); rzMap = setTimeout(function () { renderMap(); renderScore(); renderReport(); }, 120); });
+  var rzMap; window.addEventListener('resize', function () { clearTimeout(rzMap); rzMap = setTimeout(function () { renderMap(); renderScore(); renderReport(); renderTools(); }, 120); });
   if (document.fonts) document.fonts.ready.then(renderMap);
   renderNow(); renderMap(); renderScore();
 })();
