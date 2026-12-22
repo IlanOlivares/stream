@@ -509,7 +509,7 @@
   .lead3 { margin-top: 46px; }
   .lead3 .say { color: #fff; font-size: clamp(38px, 5.6vw, 68px); line-height: 1; letter-spacing: -.04em; max-width: 860px; }
   .lead3 .kick, .lead3 .kick.live, .lead3 .kick.warn, .lead3 .kick.bad { color: rgba(255, 255, 255, .86); font-size: 16px; }
-  .lead3 .sub3 { color: rgba(255, 255, 255, .92); font-size: 19px; max-width: 620px; }
+  .lead3 .sub3 { color: rgba(255, 255, 255, .92); font-size: 19px; max-width: 660px; text-wrap: pretty; }
   .lead3 .needs { border: 0; gap: 8px; margin-top: 24px; max-width: 620px; }
   .lead3 .needs li, .lead3 .needs li.info { border: 0; border-radius: 14px; padding: 14px 16px; background: rgba(9, 14, 34, .74); color: #fff; box-shadow: inset 5px 0 0 #F2A93B; padding-left: 22px; }
   .lead3 .needs li.info { box-shadow: none; padding-left: 16px; } .lead3 .needs li.crit { box-shadow: inset 5px 0 0 #FF5A52; }
@@ -2400,7 +2400,7 @@
     var bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(); if (bg.length === 4) bg = '#' + bg[1] + bg[1] + bg[2] + bg[2] + bg[3] + bg[3];
     var key = [W, H, Math.floor(m / 2), on ? 1 : 0, bg, peaks.length, peaks.length ? peaks[peaks.length - 1].date + peaks[peaks.length - 1].key : ''].join(); if (key === skyKey) return; skyKey = key;
     var c = skyAt(m), night = m < 380 || m > 1100, max = Math.max.apply(null, peaks.map(function (h) { return h.peakViewers; }).concat([1])), rh = room.offsetHeight, tall = rh * (phone ? .8 : .86);
-    var x = '<svg viewBox="0 0 ' + W + ' ' + H + '"><defs><linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + c[0] + '"/><stop offset="' + (1 - rh * 1.15 / H).toFixed(3) + '" stop-color="' + c[1] + '"/><stop offset="' + (1 - rh * .3 / H).toFixed(3) + '" stop-color="' + c[2] + '"/></linearGradient><radialGradient id="gl"><stop offset="0" stop-color="#FFE9C0" stop-opacity=".75"/><stop offset=".25" stop-color="#FFD59A" stop-opacity=".28"/><stop offset="1" stop-color="#FFD59A" stop-opacity="0"/></radialGradient></defs><rect width="' + W + '" height="' + H + '" fill="url(#sk)"/>';
+    var x = '<svg preserveAspectRatio="none" viewBox="0 0 ' + W + ' ' + H + '"><defs><linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + c[0] + '"/><stop offset="' + (1 - rh * 1.15 / H).toFixed(3) + '" stop-color="' + c[1] + '"/><stop offset="' + (1 - rh * .3 / H).toFixed(3) + '" stop-color="' + c[2] + '"/></linearGradient><radialGradient id="gl"><stop offset="0" stop-color="#FFE9C0" stop-opacity=".75"/><stop offset=".25" stop-color="#FFD59A" stop-opacity=".28"/><stop offset="1" stop-color="#FFD59A" stop-opacity="0"/></radialGradient></defs><rect width="' + W + '" height="' + (H - 6) + '" fill="url(#sk)"/>';
     if (night) for (var i = 0; i < (phone ? 40 : 110); i++) x += '<circle cx="' + (rnd(i) * W).toFixed(0) + '" cy="' + (rnd(i + 300) * (H - rh * .9)).toFixed(0) + '" r="' + (.5 + rnd(i + 600) * .9).toFixed(1) + '" fill="#fff" opacity="' + (.25 + rnd(i + 900) * .5).toFixed(2) + '"/>';
     // During a service the sun (the moon after dark) crosses the range from the start to the end.
     if (on) { var f = Math.max(0, Math.min(1, (m - (win.start - 10)) / (win.end - win.start + 10))), sx = W * (.08 + f * .84), sy = H - rh * (.62 + Math.sin(f * Math.PI) * .34), R = phone ? 15 : 21; x += '<circle cx="' + sx.toFixed(0) + '" cy="' + sy.toFixed(0) + '" r="' + R * 7 + '" fill="url(#gl)"/><circle cx="' + sx.toFixed(0) + '" cy="' + sy.toFixed(0) + '" r="' + R + '" fill="' + (night ? '#F4EFE2' : '#FFE3A8') + '"/>'; }
@@ -2410,7 +2410,7 @@
       var base = H - [.34, .2, .1][k] * rh, sh = [.2, .75, .5][k], amp = tall * [.78, .82, .8][k];
       var tops = set.map(function (h, i) { return [W * (i + sh) / Math.max(per, 1), base - h.peakViewers / max * amp]; });
       var col = k === 2 ? bg : mix(mix(c[2], c[0], [.42, .78][k]), '#1A2142', .15), P = ridgePts(tops, W, base, 17 + k * 131);
-      x += '<path class="rg r' + k + '" fill="' + col + '" d="M-40 ' + (H + 200) + ' L' + P.map(function (p) { return p[0].toFixed(1) + ' ' + p[1].toFixed(1); }).join(' L') + ' L' + (W + 40) + ' ' + (H + 200) + ' Z"/>';
+      x += '<path class="rg r' + k + '" fill="' + col + '" d="M-40 ' + (H + 200) + ' L' + P.map(function (p) { return p[0].toFixed(1) + ' ' + Math.min(H - (k === 2 ? 8 : 0), p[1]).toFixed(1); }).join(' L') + ' L' + (W + 40) + ' ' + (H + 200) + ' Z"/>';
       tops.forEach(function (t, i) { var h = set[i]; hits += '<circle class="pk" cx="' + t[0].toFixed(0) + '" cy="' + (t[1] + 14).toFixed(0) + '" r="24" fill="transparent" data-tip="' + esc(new Date(h.date + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' }) + '|' + String(h.label).replace(/^\w+ /, '') + ', ' + h.peakViewers.toLocaleString('en-US') + ' watching on YouTube at the peak') + '"/>'; });
     });
     el.style.setProperty('height', H + 'px'); el.innerHTML = x + hits + '</svg>';
