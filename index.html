@@ -633,6 +633,7 @@
 </div>
 
 <script src="worker/src/schedule.js"></script>
+<script src="words.js?v=2"></script>
 <script>
 (function () {
   var STATUS_TOPIC = 'abundant-status-m4p8w2';
@@ -1397,12 +1398,14 @@
   document.querySelectorAll('#s-watch .seg button').forEach(function (b) {
     b.addEventListener('click', function () { watchSel = b.dataset.w; try { localStorage.setItem('preview', watchSel); } catch (e) {} renderWatch(); });
   });
-  var HEALTH = { good: 'Good', ok: 'OK', bad: 'Bad', noData: 'No video arriving' };
+  // Only what a viewer would notice; YouTube's own technical reason is kept as the line's tooltip.
+  var HEALTH = { bad: 'viewers may see buffering', noData: 'no video is arriving' };
   function healthLine(id, st) {
     var dot = $(id + '-dot'), out = '—', cls = '';
     if (st && st.live) {
       var h = st.health && st.health.status, issues = (st.health && st.health.issues || []).filter(function (i) { return i.severity !== 'info'; });
-      out = 'Live' + (st.viewers != null ? ', ' + st.viewers.toLocaleString('en-US') + ' watching' : '') + (h && h !== 'none' ? '. Health ' + (HEALTH[h] || h).toLowerCase() : '') + (issues.length ? ': ' + issues[0].text : '');
+      out = 'Live' + (st.viewers != null ? ', ' + st.viewers.toLocaleString('en-US') + ' watching' : '') + (HEALTH[h] ? '. ' + HEALTH[h].charAt(0).toUpperCase() + HEALTH[h].slice(1) + '.' : '');
+      $(id).title = issues.length ? issues[0].text : '';
       cls = h === 'bad' || h === 'noData' ? 'bad' : 'good';
     } else if (st && st.configured && st.inWindow) out = 'Not live yet';
     else out = 'Off Air';
@@ -1752,38 +1755,40 @@
   // Every problem in plain words: what is wrong (the headline) and what to do about it (the line below, which is also
   // what the copy button sends to the video room). sev: 0 viewers are losing something, 1 a copy or a language is
   // missing, 2 worth a look. room: someone in the video room can fix it.
-  function untilHm(t) { var q = String(t).split(':').map(Number); return q[0] ? q[0] + ' h ' + q[1] + ' m' : q[1] + ' minutes'; }
   function tell(p) {
-    var x = null, T = function (head, line, sev, room) { return { head: head, line: line, sev: sev, room: !!room, raw: p }; };
+    var x = null, T = function (head, line, sev, room) { return { head: head, line: line, sev: sev, room: !!room, raw: p }; }, S = function (w) { return T(w.head, w.line, w.sev, 1); }, obsRec = !!(lastStatus && lastStatus.obs_rec && lastStatus.obs_rec !== 'Stopped' && lastStatus.live === '1');
     if (/^This page can.t reach/.test(p)) return T('This page is out of touch', 'What it shows may be out of date. Check this device’s connection.', 1);
-    if (/^No Update|^No report/.test(p) || /: no update\./.test(p)) return T('The church Mac has gone quiet', 'It last reported ' + (lastStatusTime ? ago(lastStatusTime) : 'a while ago') + '. Check that the Mac is awake and Companion is open.', 1, 1);
-    if (/^ATEM: not connected/.test(p)) return T('The ATEM isn’t answering', 'Companion can’t reach the ATEM. Check that it’s on and plugged into the network.', 1, 1);
-    if (/^ATEM: off/.test(p)) return T('The ATEM isn’t streaming', 'Start the stream on the ATEM.', 0, 1);
-    if (/^ATEM: live/.test(p)) return T('The ATEM’s upload is falling behind', 'The church’s internet isn’t keeping up, so viewers may see buffering. Check the network connection.', 1, 1);
-    if (/^OBS Backup: not connected|^OBS App: not running/.test(p)) return T('OBS isn’t answering', 'Open OBS on the church Mac.', 1, 1);
-    if (/^OBS Backup: off/.test(p)) return T('The OBS backup isn’t streaming', 'Press Start Streaming in OBS on the church Mac, so there’s a backup.', 1, 1);
-    if (/^OBS isn.t recording/.test(p)) return T('OBS isn’t recording', 'Press Start Recording in OBS on the church Mac.', 1, 1);
-    if (/^Spanish Stream: not connected/.test(p)) return T('The Spanish Mac isn’t answering', 'Check that it’s awake and OBS is open.', 1, 1);
-    if (/^Spanish Stream/.test(p)) return T('The Spanish stream isn’t on', 'Press Start Streaming in OBS on the Spanish Mac.', 1, 1);
-    if (/^HyperDeck: not recording/.test(p)) { x = /(\d+:\d+:\d+) left/.exec(p); return T('The HyperDeck isn’t recording', 'Press record on the HyperDeck.' + (x ? ' It has ' + untilHm(x[1]) + ' of space.' : ''), 0, 1); }
-    if (/^HyperDeck: no ssd/.test(p)) return T('The HyperDeck has no SSD', 'Put the SSD back in the HyperDeck.', 0, 1);
-    if (/^HyperDeck/.test(p)) return T('The HyperDeck isn’t answering', 'Check that it’s on and plugged into the network.', 1, 1);
+    if (/^No Update|^No report/.test(p) || /: no update\./.test(p)) return S(WORDS.quiet(lastStatusTime ? ago(lastStatusTime) : ''));
+    if (/^ATEM: not connected/.test(p)) return S(WORDS.atemAway());
+    if (/^ATEM: off/.test(p)) { // with OBS streaming, viewers are on the backup, even before Restream says so
+      if (!(lastStatus && lastStatus.obs_stream && lastStatus.obs_stream !== 'Off-Air')) return S(WORDS.atemOff());
+      return S(WORDS.backup(feedNow() === 'backup' && rs && rs.feed && rs.feed.since ? fmtTs(rs.feed.since) : ''));
+    }
+    if (/^ATEM: live/.test(p)) return S(WORDS.slowNet());
+    if (/^OBS Backup: not connected|^OBS App: not running/.test(p)) return S(WORDS.obsAway());
+    if (/^OBS Backup: off/.test(p)) return S(WORDS.obsOff());
+    if (/^OBS isn.t recording/.test(p)) return S(WORDS.obsRec());
+    if (/^Spanish Stream: not connected/.test(p)) return S(WORDS.spAway());
+    if (/^Spanish Stream/.test(p)) return S(WORDS.spOff());
+    if (/^HyperDeck: not recording/.test(p)) { x = /(\d+:\d+:\d+) left/.exec(p); return S(WORDS.hdOff(x && x[1], obsRec)); }
+    if (/^HyperDeck: no ssd/.test(p)) return S(WORDS.hdNoSsd(obsRec));
+    if (/^HyperDeck/.test(p)) return S(WORDS.hdAway());
     if (/^OBS App: up/.test(p)) { x = /\((.*)\)/.exec(p); return T('The church Mac needs a restart', 'Restart it before the next service. ' + (x ? (/^running/.test(x[1]) ? 'OBS has been ' + x[1].replace(/, /g, ', with ') : 'OBS shows ' + x[1]) : 'OBS has been running a long time') + '.', 2, 1); }
     if (/^Church Mac/.test(p)) return T('The church Mac needs a restart', 'Restart it before the next service: Apple menu, then Restart.', 2, 1);
     if (/^Restream status/.test(p)) return T('Restream can’t be read', 'The destinations may be fine, but this page can’t confirm them right now.', 2);
     if (/off in Restream/.test(p)) { x = p.split(/ (?:is|are) off/)[0].replace('Subsplash', 'Church App').split(', '); return T(x.length === 1 ? x[0] + ' is off in Restream' : x.length + ' destinations are off in Restream', (x.length === 1 ? 'Turn it on' : 'Turn on ' + x.slice(0, -1).join(', ') + ' and ' + x[x.length - 1]) + (/before Go Live/.test(p) ? ' before the stream starts.' : '. Viewers there can’t see the service.'), /before Go Live/.test(p) ? 1 : 0); }
-    if (/OBS backup since/.test(p)) { x = /since ([^.]*[ap]m)/i.exec(p); return T('Viewers are on the backup', 'OBS has carried the stream' + (x ? ' since ' + x[1] : '') + ', and viewers are fine. Start the ATEM’s stream again, then hold Return to ATEM in Companion.', 1, 1); }
+    if (/OBS backup since/.test(p)) { x = /since ([^.]*[ap]m)/i.exec(p); return S(WORDS.backup(x && x[1])); }
     if (/^YouTube isn.t showing/.test(p)) return T('YouTube isn’t showing the stream', 'Check the YouTube destination in Restream.', 0);
-    if (/English stream.s health/.test(p)) return T('YouTube viewers may see buffering', 'YouTube says it isn’t receiving a healthy stream.' + (/bad: (.+)$/.test(p) ? ' Its reason: ' + RegExp.$1.replace(/\.$/, '') + '.' : ''), 1, 1);
+    if (/English stream.s health/.test(p)) return T('YouTube viewers may see buffering', 'YouTube says it isn’t receiving a healthy stream.' + (/bad: (.+?)\.* Viewers may/.test(p) ? ' Its reason: ' + RegExp.$1.replace(/\.$/, '') + '.' : ''), 1, 1);
     if (/Spanish stream.s health/.test(p)) return T('Spanish viewers may see buffering', 'YouTube says it isn’t receiving a healthy stream. Check OBS on the Spanish Mac.', 1, 1);
-    if (/^No sound/.test(p)) return T('The stream has no sound', 'Check the feed from the soundboard to the ATEM and the HyperDeck.', 0, 1);
-    if (/^The interpreter/.test(p)) return T('The interpreter’s mic is silent', 'Check that the mic is on and reaching the Spanish Mac.', 1, 1);
+    if (/^No sound/.test(p)) return S(WORDS.noSound());
+    if (/^The interpreter/.test(p)) return S(WORDS.micQuiet());
     return T('One thing needs a look', p.replace(/\.?$/, '.'), 2);
   }
   // One entry per actual problem, worst first. Causes that show up twice are told once.
   function toldNow() {
     var list = problemsNow.map(tell), has = function (h) { return list.some(function (x) { return x.head === h; }); };
-    if (has('The ATEM isn’t streaming') && has('The OBS backup isn’t streaming')) list = [{ head: 'Nothing is streaming', line: 'Viewers have no picture. Start the stream on the ATEM, then Start Streaming in OBS on the church Mac.', sev: -1, room: true, raw: 'ATEM: off. Should be streaming' }].concat(list.filter(function (x) { return !/^The ATEM isn’t streaming|^The OBS backup isn/.test(x.head); }));
+    if (has('The ATEM isn’t streaming') && has('The OBS backup isn’t streaming')) list = [Object.assign(WORDS.nothing(), { room: true, raw: 'ATEM: off. Should be streaming' })].concat(list.filter(function (x) { return !/^The ATEM isn’t streaming|^The OBS backup isn/.test(x.head); }));
     if (has('Viewers are on the backup')) list = list.filter(function (x) { return x.head !== 'The ATEM isn’t streaming'; });
     if (has('OBS isn’t answering')) list = list.filter(function (x) { return x.head !== 'OBS isn’t recording'; });
     var seen = {}; list = list.filter(function (x) { if (seen[x.head]) return false; seen[x.head] = 1; return true; });
@@ -2265,7 +2270,7 @@
     setHTML('tl-score', scoreH(t, 100, 'Now', grpH('Answering', true) + rows));
     text('tl-say', !lastStatusTime ? 'No reports yet.' : quiet ? 'The church Mac has gone quiet.' : off.length === 0 ? 'Everything is answering.' : off.length === 1 ? (off[0] === 'OBS' ? '' : 'The ') + off[0] + ' isn’t answering.' : off.length + ' things aren’t answering.');
     var cpu = parseFloat(s.cpu), mem = parseFloat(s.mem), disk = parseFloat(s.disk_mb);
-    text('tl-sub', quiet ? (lastStatusTime ? 'It last reported ' + ago(lastStatusTime) + '. Check that it’s awake and Companion is open.' : '') : (restartNote ? restartNote + ' ' : '') + (isNaN(cpu) || isNaN(mem) ? '' : 'OBS is using ' + Math.round(cpu) + '% of the processor and ' + (mem >= 1024 ? (mem / 1024).toFixed(1) + ' GB' : Math.round(mem) + ' MB') + ' of memory.') + (isNaN(disk) ? '' : ' The church Mac has ' + Math.round(disk / 1024) + ' GB free.'));
+    text('tl-sub', quiet ? (lastStatusTime ? 'It last reported ' + ago(lastStatusTime) + '. Check that it’s awake and Companion is open.' : '') : (isNaN(cpu) || isNaN(mem) ? '' : 'OBS is using ' + Math.round(cpu) + '% of the processor and ' + (mem >= 1024 ? (mem / 1024).toFixed(1) + ' GB' : Math.round(mem) + ' MB') + ' of memory.') + (isNaN(disk) ? '' : ' The church Mac has ' + Math.round(disk / 1024) + ' GB free.'));
   }
 
   // Reports: the newest service that has a saved record, drawn the same way, finished.
