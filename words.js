@@ -12,7 +12,8 @@
     nothing: function () { return W('Nothing is streaming', 'Viewers have no picture. Start the stream on the ATEM, then Start Streaming in OBS on the church Mac.', -1); },
     atemAway: function () { return W('The ATEM isn’t answering', 'Companion can’t reach the ATEM. Check that it’s on and plugged into the network.', 1); },
     atemOff: function () { return W('The ATEM isn’t streaming', 'Start the stream on the ATEM.', 0); },
-    backup: function (since) { return W('Viewers are on the backup', 'OBS has carried the stream' + (since ? ' since ' + since : '') + ', and viewers are fine. Start the ATEM’s stream again, then hold Return to ATEM in Companion.', 1); },
+    // atemBack: the ATEM is streaming again, but Restream stays on the backup until someone sends it back
+    backup: function (since, atemBack) { return W('Viewers are on the backup', 'OBS has carried the stream' + (since ? ' since ' + since : '') + ', and viewers are fine. ' + (atemBack ? 'The ATEM is streaming again: hold Return to ATEM in Companion to switch back.' : 'Start the ATEM’s stream again, then hold Return to ATEM in Companion.'), 1); },
     slowNet: function () { return W('The ATEM’s upload is falling behind', 'The church’s internet isn’t keeping up, so viewers may see buffering. Check the network connection.', 1); },
     obsAway: function () { return W('OBS isn’t answering', 'Open OBS on the church Mac.', 1); },
     obsOff: function () { return W('The OBS backup isn’t streaming', 'Press Start Streaming in OBS on the church Mac, so there’s a backup.', 1); },

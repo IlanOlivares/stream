@@ -905,7 +905,7 @@ async function checkFeed(env, ts) {
     const inService = x.time < dayStart + svc.end * 60; // End stops OBS, then the ATEM: changes after that stay quiet
     if (next !== st.state) {
       const prev = st.state;
-      st.state = next; st.since = x.time; st.atemBackSent = false; changed = true;
+      st.state = next; st.since = st.at = x.time; st.atemBackSent = false; changed = true;
       log.push({ t: x.time, from: prev, to: next });
       if (!inService) continue;
       const when = clock(x.time);
@@ -929,7 +929,7 @@ async function checkFeed(env, ts) {
 async function feedInfo(env) {
   const st = JSON.parse(await env.STATE.get('feed') || 'null');
   const log = JSON.parse(await env.STATE.get('feed_log') || '[]');
-  return { state: st ? st.state : 'none', service: st ? st.label : null, since: st ? st.since : null, date: st ? st.date : null, log };
+  return { state: st ? st.state : 'none', service: st ? st.label : null, since: st ? st.at || st.since : null, date: st ? st.date : null, log }; // at = when viewers moved; since also moves on when the ATEM returns
 }
 
 // ---------- Did Companion run its Health Check? (catches a Companion schedule that doesn't match schedule.json) ----------

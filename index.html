@@ -633,7 +633,7 @@
 </div>
 
 <script src="worker/src/schedule.js"></script>
-<script src="words.js?v=3"></script>
+<script src="words.js?v=4"></script>
 <script>
 (function () {
   var STATUS_TOPIC = 'abundant-status-m4p8w2';
@@ -1778,7 +1778,7 @@
     if (/^Church Mac/.test(p)) return T('The church Mac needs a restart', 'Restart it before the next service: Apple menu, then Restart.', 2, 1);
     if (/^Restream status/.test(p)) return T('Restream can’t be read', 'The destinations may be fine, but this page can’t confirm them right now.', 2);
     if (/off in Restream/.test(p)) { x = p.split(/ (?:is|are) off/)[0].replace('Subsplash', 'Church App').split(', '); return T(x.length === 1 ? x[0] + ' is off in Restream' : x.length + ' destinations are off in Restream', (x.length === 1 ? 'Turn it on' : 'Turn on ' + x.slice(0, -1).join(', ') + ' and ' + x[x.length - 1]) + (/before Go Live/.test(p) ? ' before the stream starts.' : '. Viewers there can’t see the service.'), /before Go Live/.test(p) ? 1 : 0); }
-    if (/OBS backup since/.test(p)) { x = /since ([^.]*[ap]m)/i.exec(p); return S(WORDS.backup(x && x[1])); }
+    if (/OBS backup since/.test(p)) { x = /since ([^.]*[ap]m)/i.exec(p); return S(WORDS.backup(x && x[1], !!(lastStatus && (lastStatus.atem_stream === true || lastStatus.atem_stream === 'true')))); }
     if (/^YouTube isn.t showing/.test(p)) return T('YouTube isn’t showing the stream', 'Check the YouTube destination in Restream.', 0);
     if (/English stream.s health/.test(p)) return T('YouTube viewers may see buffering', 'YouTube says it isn’t receiving a healthy stream.' + (/bad: (.+?)\.* Viewers may/.test(p) ? ' Its reason: ' + RegExp.$1.replace(/\.$/, '') + '.' : ''), 1, 1);
     if (/Spanish stream.s health/.test(p)) return T('Spanish viewers may see buffering', 'YouTube says it isn’t receiving a healthy stream. Check OBS on the Spanish Mac.', 1, 1);
@@ -1853,15 +1853,15 @@
     // Needs you
     var told = toldNow(), needs = told.map(function (x) { return [x.sev <= 0 ? 'crit' : '', x.line, 'auto', told.length > 1 ? x.head : '', x.raw]; });
     // Before the info arrives every setup step is open for the same reason, so it's said once.
-    var noInfo = !lw && !title && svc && !svc.replay;
-    if (noInfo && diffOk()) needs.push(['', 'Send the service info for ' + svc.label.replace(/ (\d)/, ' at $1') + '. The stream, the links and Restream set themselves up from it.', 'form']);
+    var noInfo = !title && svc && !svc.replay && (lw || win ? nowDenver().sec / 60 < svc.start - 10 : diffOk());
+    if (noInfo) needs.push(['', 'Send the service info for ' + svc.label.replace(/ (\d)/, ' at $1') + '. The stream, the links and Restream set themselves up from it.', 'form']);
     else if (!lw && items.length && diffOk()) items.filter(function (i) { return !i.ok && !/replay/i.test(i.text); }).forEach(function (i) { needs.push(['', i.text, /Restream: .*turned on/.test(i.text) ? 'restream' : 'form']); });
     rows.filter(function (r) { return r.daysAway <= 3 && r.replay && r.status === 'Replay missing'; }).forEach(function (r) {
       needs.push([r.daysAway <= 1 ? '' : 'info', r.replayText ? rowDay(r) + '’s replay: ' + r.replayText.charAt(0).toLowerCase() + r.replayText.slice(1) + '.' : rowDay(r) + '’s replay isn’t scheduled in Restream yet.', 'restream']);
     });
     var curSvc = win || (lw ? a.s : null);
     rows.filter(function (r) { return r.daysAway <= 2 && !r.replay && r.status === 'Needs info' && !(curSvc && r.daysAway === 0 && r.svc === curSvc); }).slice(0, 1).forEach(function (r) {
-      if (!(noInfo && diffOk()) && !(items.length && left && !lw)) needs.push(['info', rowDay(r) + ' needs its service info.', 'form']);
+      if (!noInfo && !(items.length && left && !lw)) needs.push(['info', rowDay(r) + ' needs its service info.', 'form']);
     });
     if (restartNote) needs.push(['info', restartNote, 'auto']);
     if (!needs.length) needs.push(['ok', on ? 'Nothing right now. Alerts come to your phone if anything changes.' : (lastStatus ? 'Nothing right now. The equipment is connected and ready.' : 'Nothing right now.')]);
@@ -2057,7 +2057,7 @@
         sub = (o.on ? prog : 'The service starts at ' + clock(svc.start) + '.') + more;
       } else if (o.on) { kc = 'live'; html = 'On air, and nothing needs you.'; sub = prog; }
       else if (o.win && o.win.replay) { html = 'The replay is on. Nothing needs you.'; sub = 'It plays from Restream until about ' + clock(svc.end) + '.'; }
-      else if (svc.day === o.n.day && m >= svc.end) { html = 'Service is over. Nothing needs you.'; sub = 'Everything after this runs itself.'; }
+      else if (svc.day === o.n.day && m >= svc.end) { html = 'Service is over. Nothing needs you.'; sub = 'The recordings and the report take care of themselves.'; }
       else {
         var go = svc.start - 10, w = Math.max(1, Math.round(go - m));
         html = m < go ? 'Going live in ' + plural(w, 'minute') + '.' : 'Almost time. Everything is ready.';
@@ -2068,7 +2068,7 @@
       kick = new Date().toLocaleDateString('en-US', { timeZone: TZ, weekday: 'long' }) + ', ' + clock(Math.floor(m));
       if (told.length) { kc = 'warn'; html = esc(T0.head) + '.'; }
       else html = 'Off air until ' + (nx.daysAway === 0 ? clock(nx.s.start) + ' today' : (nx.daysAway === 1 ? 'tomorrow' : dn) + ' at ' + clock(nx.s.start).replace(/ (am|pm)$/, '')) + '.';
-      sub = o.title ? o.title + (o.items.length && o.left ? ' is almost ready: ' + plural(o.left, 'step') + ' of setup to go, and they run on their own.' : o.items.length ? ' is set up and ready.' : ' is next.')
+      sub = nx.s.replay ? 'That’s the replay' + (o.title ? ' of ' + o.title : '') + '.' : o.title ? o.title + (o.items.length && o.left ? ' is almost ready: ' + plural(o.left, 'step') + ' of setup to go, and they run on their own.' : o.items.length ? ' is set up and ready.' : ' is next.')
         : 'The service info for ' + nx.s.label.replace(/ (\d)/, ' at $1') + ' hasn’t been sent yet.';
     }
     var k = $('kick'); if (k.textContent !== kick) k.textContent = kick; k.className = 'kick' + (kc ? ' ' + kc : '');
@@ -2167,9 +2167,9 @@
         var bm = backupMarks(ev, A, B, nowT), liveStart = Math.min(la.first || 1e12, lo.first || 1e12); if (liveStart > 9e11) liveStart = go;
         inner += grpH('Sending', true);
         var dotAt = function (ok) { var at = Math.max(lastStatusTime, A + 60); return pre && quiet && ok ? segH(at, at + 1, A, B, 'dt') : ''; };
-        inner += laneH('ATEM', trk(la.h + (la.open || pre ? plan(go) : '') + dotAt(lastStatus && lastStatus.atem_conn === 'good')), aC === 'bad' ? (stateOf('t-atem') === 'Off' ? 'Not sending' : stateOf('t-atem')) : quiet && lastStatus.atem_conn === 'good' ? 'Connected' : '', aC === 'bad' ? 'w' : '');
+        inner += laneH('ATEM', trk(la.h + (la.open || pre ? plan(go) : '') + dotAt(lastStatus && lastStatus.atem_conn === 'good')), aC === 'bad' ? (stateOf('t-atem') === 'Off' ? (narrow ? 'Off' : 'Not sending') : narrow ? 'Away' : stateOf('t-atem')) : quiet && lastStatus.atem_conn === 'good' ? (narrow ? 'Ready' : 'Connected') : '', aC === 'bad' ? 'w' : '');
         inner += laneH(narrow ? 'Backup' : 'OBS backup', trk(lo.h + (lo.open || pre ? plan(go, 'sb') : '') + bm[0] + dotAt(lastStatus && lastStatus.obs_conn === 'good')),
-          bm[2] !== null ? (narrow ? 'Carrying' : 'Carrying since ' + fmtTs(bm[2])) : bm[1] ? (narrow ? bm[1] + ' min' : 'Carried ' + bm[1] + ' min') : oC === 'bad' ? (stateOf('t-obs') === 'Off' ? 'Not sending' : stateOf('t-obs')) : quiet && lastStatus.obs_conn === 'good' ? 'Standing by' : '',
+          bm[2] !== null ? (narrow ? 'Carrying' : 'Since ' + fmtTs(bm[2])) : bm[1] ? (narrow ? bm[1] + ' min' : 'Carried ' + bm[1] + ' min') : oC === 'bad' ? (stateOf('t-obs') === 'Off' ? (narrow ? 'Off' : 'Not sending') : narrow ? 'Away' : stateOf('t-obs')) : quiet && lastStatus.obs_conn === 'good' ? (narrow ? 'Ready' : 'Standing by') : '',
           bm[2] !== null || oC === 'bad' ? 'w' : bm[1] ? 'w2' : '');
         // Watching: the worker's 5-minute samples, plus this minute.
         var id = today + '_' + svc.key, en = yt && yt.live && yt.viewers != null ? yt.viewers : null, es = yt && yt.es && yt.es.live && yt.es.viewers != null ? yt.es.viewers : null;
@@ -2184,6 +2184,8 @@
         dests.forEach(function (d) {
           var isYt = d.name === 'YouTube', v = '';
           if (d.name === 'Restream') { reach += laneH('Destinations', trk(''), narrow ? 'No update' : 'Can’t read Restream', 'w'); return; }
+          // YouTube often takes a few minutes to show a new stream: that isn't a fault until the service has started.
+          if (d.cls === 'bad' && m < svc.start + 2 && d.name === 'YouTube') { reach += laneH(d.name, trk(plan(go)), narrow ? 'Starting' : 'Starting up', ''); return; }
           if (d.cls === 'bad') { reach += laneH(d.name, trk(segH(Math.max(go, liveStart), nowT, A, B, 'x') + plan(go)), narrow ? 'Not live' : d.sub, 'b'); return; }
           if (d.cls !== 'on') return;
           var LG = LOGS[today + '_' + svc.key], DL = live && !stale ? destLane(LG, d.name, day0, A, B, nowT, liveStart, true) : null;
@@ -2209,7 +2211,7 @@
       }
       html = scoreH(svcTicks(svc.start, endMin, day0, A, B), spct(nowT, 0, A, B)[0], shortClock(m), inner, narrow ? 24 : 7);
       var chatN = $('chat-l') ? $('chat-l').children.length : 0;
-      foot = '<p>' + (svc.replay ? 'The replay ends at about ' + clock(Math.round(endMin)) + '.' : nowT > endT ? 'Everything after the service runs itself.' : 'The stream ends at ' + clock(Math.round(endMin)) + '. Everything after that runs itself.') + '</p>' +
+      foot = '<p>' + (svc.replay ? 'The replay ends at about ' + clock(Math.round(endMin)) + '.' : nowT > endT ? 'The full report appears in Reports about 10 minutes after the end.' : 'The stream ends at ' + clock(Math.round(endMin)) + '. Everything after that runs itself.') + '</p>' +
         (chatN && !$('chat').hidden ? '<a href="https://chat.restream.io/chat" target="_blank" rel="noopener">' + plural(chatN, 'comment') + ' in chat</a>' : '');
     } else {
       // Between services: the week on one clock, from yesterday through the next six days.

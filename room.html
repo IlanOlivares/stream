@@ -39,11 +39,11 @@
   <div class="line" id="line" hidden><i id="line-f"></i><em id="line-n"></em></div>
   <div class="facts"><div><p>Sending</p><b id="f-send">—</b></div><div><p>Recording</p><b id="f-rec">—</b></div><div><p id="f-end-k">Ends</p><b id="f-end">—</b></div></div>
 </div>
-<script src="words.js?v=3"></script>
+<script src="words.js?v=4"></script>
 <script>
 (function () {
   var NTFY = 'https://ntfy.sh/', TOPIC = 'abundant-status-m4p8w2', WORKER = 'https://abundant-stream.proud-base-a9ba.workers.dev', TZ = 'America/Denver';
-  var last = null, lastT = 0, polled = false, today = null;
+  var feed = null, last = null, lastT = 0, polled = false, today = null;
   function $(id) { return document.getElementById(id); }
   function set(id, t) { var e = $(id); if (e.textContent !== t) e.textContent = t; }
   function denverMin() { var p = new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23' }).formatToParts(new Date()), o = {}; p.forEach(function (x) { o[x.type] = +x.value; }); return o.hour * 60 + o.minute + o.second / 60; }
@@ -54,14 +54,18 @@
     fetch(NTFY + TOPIC + '/json?poll=1' + String.fromCharCode(38) + 'since=2h', { cache: 'no-store' }).then(function (r) { return r.text(); })
       .then(function (t) { t.split('\n').forEach(function (l) { try { take(JSON.parse(l)); } catch (e) {} }); polled = true; render(); }).catch(render);
   }
+  // Which feed viewers are really on: after a drop Restream stays on the backup until someone presses Return to ATEM.
+  function pollFeed() { if (!last || last.live !== '1') { feed = null; return; } fetch(WORKER + '/feed', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) { feed = j; render(); }).catch(function () { feed = null; }); }
+  function onBackup() { return feed && feed.state === 'backup' && feed.date === new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date()) ? new Date(feed.since * 1000).toLocaleTimeString('en-US', { timeZone: TZ, hour: 'numeric', minute: '2-digit' }).toLowerCase() : ''; }
   function sched() { fetch(WORKER + '/schedule/today', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) { today = (j && j.services) || []; render(); }).catch(function () {}); }
   // Everything wrong right now, worst first, in the same words as the dashboard (words.js).
   function trouble(m, svc, started) {
     var s = last, out = [], add = function (w) { w.i = out.length; out.push(w); }, on = function (k) { return s[k] === undefined || s[k] === 'good'; };
     var atem = s.atem_stream === true || s.atem_stream === 'true', obs = !!s.obs_stream && s.obs_stream !== 'Off-Air', rec = !!s.obs_rec && s.obs_rec !== 'Stopped';
     if (!on('atem_conn')) add(WORDS.atemAway());
-    else if (!atem) add(obs ? WORDS.backup() : on('obs_conn') ? WORDS.nothing() : WORDS.atemOff());
+    else if (!atem) add(obs ? WORDS.backup(onBackup()) : on('obs_conn') ? WORDS.nothing() : WORDS.atemOff());
     else if (parseFloat(s.atem_cache) > 25) add(WORDS.slowNet());
+    if (on('atem_conn') && atem && obs && onBackup()) add(WORDS.backup(onBackup(), true));
     if (!on('obs_conn')) add(WORDS.obsAway());
     else { if (!obs && atem) add(WORDS.obsOff()); if (!rec && started) add(WORDS.obsRec()); }
     if (!on('hd_conn')) add(WORDS.hdAway());
@@ -75,7 +79,7 @@
     var m = denverMin(), nowS = Date.now() / 1000, age = lastT ? nowS - lastT : 1e9;
     var live = !!(last && last.live === '1'), atem = !!last && (last.atem_stream === true || last.atem_stream === 'true'), obs = !!last && !!last.obs_stream && last.obs_stream !== 'Off-Air';
     var rec = !!last && !!last.obs_rec && last.obs_rec !== 'Stopped', hd = !!last && /^record/i.test(last.hd_status || '');
-    var svc = null; (today || []).forEach(function (s) { if (!s.replay && m >= s.start - 45 && m <= s.end + 20 && (!svc || m >= s.start - 10)) svc = s; });
+    var svc = null; (today || []).forEach(function (s) { if (!s.replay && m >= s.start - 45 && m <= s.end + 20 && (!svc || m >= s.start - 10 || (m > svc.end && !live))) svc = s; });
     var c = 'off', say, sub = '', found;
     set('clock', clock(m, true)); set('svc', svc ? svc.label : 'Abundant Stream');
     var started = !svc || m >= svc.start - 5; // no schedule to go by: judge the equipment on its own
@@ -91,13 +95,13 @@
     else { say = 'Off air.'; sub = age < 3600 ? 'The church Mac checked in ' + Math.max(1, Math.round(age / 60)) + ' min ago.' : ''; }
     $('mid').className = 'mid' + (c ? ' ' + c : ''); set('say', say); set('sub', sub);
     var fs = $('f-send'), fr = $('f-rec');
-    set('f-send', !live ? 'Nothing yet' : atem ? 'ATEM' : obs ? 'OBS backup' : 'Nothing'); fs.className = live && !atem ? (obs ? 'warn' : 'bad') : '';
+    set('f-send', !live ? 'Nothing yet' : atem && !onBackup() ? 'ATEM' : obs ? 'OBS backup' : 'Nothing'); fs.className = live && (!atem || onBackup()) ? (obs ? 'warn' : 'bad') : '';
     set('f-rec', !last ? '—' : hd && rec ? 'HyperDeck, OBS' : hd ? 'HyperDeck only' : rec ? 'OBS only' : 'Not yet'); fr.className = live && !hd ? 'bad' : live && !rec ? 'warn' : '';
     if (svc) { set('f-end-k', 'Ends'); set('f-end', clock(svc.end)); } else { set('f-end-k', 'HyperDeck space'); set('f-end', last && last.hd_remaining ? hm(last.hd_remaining) : '—'); }
     var line = $('line');
     if (svc && live) { var a = svc.start - 10, p = Math.max(0, Math.min(100, (m - a) / (svc.end - a) * 100)); line.hidden = false; $('line-f').style.width = p + '%'; $('line-n').style.left = p + '%'; } else line.hidden = true;
   }
-  poll(); sched(); setInterval(poll, 30000); setInterval(sched, 10 * 60000); setInterval(render, 5000);
+  poll(); sched(); setInterval(poll, 30000); setInterval(pollFeed, 45000); setTimeout(pollFeed, 3000); setInterval(sched, 10 * 60000); setInterval(render, 5000);
   try { var es = new EventSource(NTFY + TOPIC + '/sse'); es.onmessage = function (ev) { try { take(JSON.parse(ev.data)); render(); } catch (e) {} }; } catch (e) {}
   // A wall screen stays open for days: reload once a night so it always runs the current version.
   setInterval(function () { var mm = denverMin(); if (mm > 3 * 60 && mm < 3 * 60 + 1) location.reload(); }, 60000);

@@ -233,4 +233,10 @@ let fails = 0; const ok = (name, cond, extra) => { if (!cond) fails++; console.l
   for (const [m, on] of [['08:50', false], ['08:55', false], ['09:00', true], ['09:05', true]]) { world.channels = ch(on); at(`2026-12-13T${m}:10-07:00`); await run(env, `2026-12-13T${m}:00-07:00`); }
   const g = await (await W.fetch(new Request('https://w.example/log?date=2026-12-13&key=sun9'), env, { waitUntil() {} })).json();
   ok('destinations: noted only when they change', JSON.stringify(g.dests) === JSON.stringify([[530, ['YouTube']], [540, ['KTSM', 'YouTube']]]) && g.destsTo === 545, g); }
+// The feed keeps the minute viewers moved to the backup, even after the ATEM is streaming again (it still needs Return to ATEM).
+{ const env = mkEnv(); sent = []; const mk = (iso, a) => ({ time: T(iso) / 1000, message: JSON.stringify({ live: '1', t: String(T(iso) / 1000), comp_up: '3000', atem_stream: a, obs_stream: 'Live' }) }), rows = [];
+  world = { topics: { status: () => rows, alerts: [] }, channels: [], upcoming: [] };
+  for (const [m, a] of [['09:20', true], ['09:21', false], ['09:22', false], ['09:23', true], ['09:24', true]]) { rows.push(mk(`2026-12-13T${m}:04-07:00`, a)); at(`2026-12-13T${m}:10-07:00`); await run(env, `2026-12-13T${m}:00-07:00`); }
+  const f = await (await W.fetch(new Request('https://w.example/feed'), env, { waitUntil() {} })).json();
+  ok('feed: still on the backup since the first drop', f.state === 'backup' && f.since === T('2026-12-13T09:21:04-07:00') / 1000, f); }
 Date.now = RD; console.log(fails ? fails + ' FAILED' : 'all passed'); process.exit(fails ? 1 : 0);
