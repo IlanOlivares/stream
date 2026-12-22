@@ -352,7 +352,7 @@
     @keyframes fadeout { to { opacity: 0; transform: translateY(4px); } }
     .view.swap-out { animation: fadeout .13s ease both; }
     .intro .add, .intro .tally, .intro footer { animation: fadein .5s ease both; }
-    .intro .view .card, .intro .view .hello, .intro .view .say, .intro .view .big { animation: rise .65s cubic-bezier(.2, .75, .25, 1) backwards; animation-delay: var(--i, 0s); }
+    .intro .view .card, .intro .view .lead3-t, .intro .view .pv, .intro .view .score, .intro .view .foot3, .intro .view .big { animation: rise .65s cubic-bezier(.2, .75, .25, 1) backwards; animation-delay: var(--i, 0s); }
     .view.swap-r { animation: slide-r .34s cubic-bezier(.2, .75, .25, 1) both; }
     .view.swap-l { animation: slide-l .34s cubic-bezier(.2, .75, .25, 1) both; }
     .map.drawing > svg path { stroke-dasharray: var(--len) var(--len); stroke-dashoffset: var(--len); animation: draw 1.2s cubic-bezier(.45, 0, .2, 1) .45s forwards; }
@@ -662,7 +662,8 @@
   function $(id) { return document.getElementById(id); }
   // After the first reveal, the headline and the service card's text change with a short fade instead of a swap.
   var revealed = false, SOFT = { say: 1, 'svc-k': 1, 'svc-title': 1, 'svc-sub': 1, 'ready-txt': 1, 'tally-txt': 1 };
-  function soften(el) { if (!revealed) return; el.classList.remove('soft'); void el.offsetWidth; el.classList.add('soft'); }
+  // Not during the page's entrance: the fade would wait underneath it and play as a second entrance.
+  function soften(el) { if (!revealed || document.body.classList.contains('intro')) return; el.classList.remove('soft'); void el.offsetWidth; el.classList.add('soft'); }
   function text(id, v) { var el = $(id); if (el.textContent === v) return; el.textContent = v; if (SOFT[id]) soften(el); }
   function nowDenver() {
     var p = new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'short', hour: 'numeric', minute: 'numeric', second: 'numeric', hour12: false }).formatToParts(new Date());
@@ -1172,8 +1173,9 @@
   }
   function reveal() {
     if (revealed) return; revealed = true;
+    document.body.classList.add('intro');
     tick();
-    document.body.classList.remove('loading'); document.body.classList.add('intro');
+    document.body.classList.remove('loading');
     renderNow(); renderMap(); renderScore(); movePill();
     setTimeout(function () { document.body.classList.remove('intro'); }, 1500);
   }
@@ -1638,7 +1640,7 @@
   setTimeout(function () { movePill(); tabPill.classList.add('ready'); }, 60);
   // The opening entrance runs once; after it the page settles and later updates don't animate.
   document.querySelectorAll('.view').forEach(function (v) {
-    Array.prototype.forEach.call(v.querySelectorAll('.hello, .say, .big, .card'), function (el, i) { el.style.setProperty('--i', Math.min(i, 6) * 0.07 + 's'); });
+    Array.prototype.forEach.call(v.querySelectorAll('.lead3-t, .pv, .score, .foot3, .big, .card'), function (el, i) { el.style.setProperty('--i', Math.min(i, 6) * 0.07 + 's'); });
   });
   var tabsEls = Array.prototype.slice.call(document.querySelectorAll('.views [role=tab]'));
   tabsEls.forEach(function (b, i) {
@@ -1960,7 +1962,7 @@
       if (h.recordingGapMin) notes.push('OBS not recording for ' + h.recordingGapMin + ' min');
       if (h.peakViewers) notes.push(h.peakViewers.toLocaleString('en-US') + ' at the peak');
       if (h.alerts) notes.push(h.alerts + ' alert' + (h.alerts > 1 ? 's' : ''));
-      var line = h.bothDownMin ? '<i style="left:0;width:92%"></i><i class="x" style="left:93%;width:7%"></i>' : !h.ok ? '<i style="left:0;width:92%"></i><i class="a" style="left:93%;width:7%"></i>' : '<i style="left:0;width:100%"></i>';
+      var line = h.bothDownMin ? '<i style="left:0;width:92%"></i><i class="x" style="left:93%;width:7%"></i>' : !h.ok && !(h.reports && h.onTime && !h.backupMin && !h.atemDownMin) ? '<i style="left:0;width:92%"></i><i class="a" style="left:93%;width:7%"></i>' : '<i style="left:0;width:100%"></i>';
       return '<li class="er3"><b>' + esc(date + ', ' + String(h.label).replace(/^\w+ /, '')) + '</b><div class="sc-t">' + line + '</div><span>' + esc(notes.join(', ') + '.') + '</span></li>';
     }).join(''));
   }
@@ -1988,7 +1990,7 @@
       kick = svc.label + (o.title ? ', ' + o.title : '');
       if (stale) {
         kc = 'warn'; html = 'I haven’t heard from the church Mac in ' + Math.max(3, Math.round((nowS - lastStatusTime) / 60)) + ' minutes.';
-        sub = 'Everything was running at ' + fmtTs(lastStatusTime) + ', the last time it reported.' + (yt && yt.live ? ' YouTube still shows the stream as live, so viewers are most likely unaffected.' : '');
+        sub = 'It last reported at ' + fmtTs(lastStatusTime) + '. The dotted stretch is what this page can’t see.' + (yt && yt.live ? ' YouTube still shows the stream as live, so viewers are most likely unaffected.' : '');
       } else if (problemsNow.length) {
         kc = /not recording|isn.t recording|saw nothing|not live|Should be streaming/i.test(problemsNow.join(' ')) ? 'bad' : 'warn';
         html = (o.on ? 'On air. ' : 'Heads up. ') + look(); sub = o.on ? prog : '';
@@ -2059,7 +2061,7 @@
       if (e.to === 'backup') bk = e.t;
       else if (bk !== null) {
         var mm = Math.max(1, Math.round((e.t - bk) / 60));
-        h += segH(bk, e.t, A, B, 'a mk').replace('<i ', '<i data-tip="' + esc(fmtTs(bk) + ' to ' + fmtTs(e.t) + '|The ATEM stopped sending. Restream moved to the OBS backup, and back to the ATEM ' + plural(mm, 'minute') + ' later. Viewers kept watching throughout.') + '" ');
+        h += segH(bk, e.t, A, B, 'a mk').replace('<i ', '<i data-tip="' + esc(fmtTs(bk) + ' to ' + fmtTs(e.t) + '|The ATEM stopped sending. Restream moved to the OBS backup, and back to the ATEM ' + plural(mm, 'minute') + ' later. The stream stayed up.') + '" ');
         mins += mm; bk = null;
       }
     });
@@ -2083,7 +2085,7 @@
     var narrow = (box.clientWidth || 900) < 620, html, foot;
     if (svc) {
       var on = live && !stale, eu = extendedUntil(), endMin = eu && live ? (eu - day0) / 60 : svc.end;
-      var go = day0 + (svc.start - 10) * 60, endT = day0 + endMin * 60, A = go - 6 * 60, B = endT + 12 * 60;
+      var go = day0 + (svc.start - 10) * 60, endT = day0 + endMin * 60, A = Math.min(go - 6 * 60, nowT - 4 * 60), B = endT + 12 * 60;
       var hs = hist.filter(function (h) { return h.t >= A - 600 && h.t <= B; });
       var fresh = lastStatusTime && nowT - lastStatusTime <= 200;
       var lane = function (flag, c) {
@@ -2115,11 +2117,11 @@
         if (en != null) pts.push([nowT, en]);
         if (en != null || pts.length > 1) {
           inner += grpH('Watching');
-          inner += laneH('Everyone', areaH(pts, A, B) || trk(''), en != null ? (en + (es || 0)).toLocaleString('en-US') + (narrow ? '' : ' now') : '', 'g', ' sc-w');
+          inner += laneH('YouTube', areaH(pts, A, B) || trk(''), en != null ? en.toLocaleString('en-US') + (narrow ? '' : ' now') : '', 'g', ' sc-w');
         }
         var reach = '';
         dests.forEach(function (d) {
-          var isYt = d.name === 'YouTube', vm = /([\d,]+) watching/.exec(d.sub), v = isYt && vm ? (narrow ? vm[1] : vm[1] + ' watching') : '';
+          var isYt = d.name === 'YouTube', v = '';
           if (d.name === 'Restream') { reach += laneH('Destinations', trk(''), narrow ? 'No update' : 'Can’t read Restream', 'w'); return; }
           if (d.cls === 'bad') { reach += laneH(d.name, trk(segH(Math.max(go, liveStart), nowT, A, B, 'x') + plan(go)), narrow ? 'Not live' : d.sub, 'b'); return; }
           if (d.cls !== 'on') return;

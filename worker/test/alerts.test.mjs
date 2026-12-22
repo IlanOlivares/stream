@@ -220,4 +220,11 @@ let fails = 0; const ok = (name, cond, extra) => { if (!cond) fails++; console.l
   let g = await get('?date=2026-12-20&key=sun9'); ok('log: during a service, the samples so far', g.ok && g.pending && g.viewers.length === 2);
   await env.STATE.put('log_2026-12-20_sun9', JSON.stringify({ date: '2026-12-20', key: 'sun9', rows: [[0, 1, 1, 1, 1, 1, 5.8]], feed: [], viewers: [[545, 180]] }));
   g = await get('?date=2026-12-20&key=sun9'); ok('log: after the service, the saved record', g.ok && !g.pending && g.rows.length === 1); }
+// History: back-to-back services. The 9:00 is written although the 10:45 is already live; a lone service running long still waits.
+{ const env = mkEnv(); sent = []; const rows = []; for (let t = T('2026-12-13T08:50:00-07:00') / 1000; t <= T('2026-12-13T10:36:00-07:00') / 1000; t += 60) rows.push({ time: t, message: JSON.stringify({ live: '1', t: String(t), comp_up: '3000', atem_stream: true, obs_stream: 'Streaming', obs_rec: 'Recording', hd_status: 'Record' }) });
+  world = { topics: { status: rows, alerts: [] } }; at('2026-12-13T10:36:10-07:00'); await run(env, '2026-12-13T10:36:00-07:00');
+  const h = JSON.parse(await env.STATE.get('history') || '[]'); ok('history: back-to-back service is written', h.some(x => x.date === '2026-12-13' && x.key === 'sun9' && x.onTime && x.reports >= 93 && x.reports <= 97), h);
+  const env2 = mkEnv(), late = []; for (let t = T('2026-12-16T18:20:00-07:00') / 1000; t <= T('2026-12-16T20:20:00-07:00') / 1000; t += 60) late.push({ time: t, message: JSON.stringify({ live: '1', t: String(t), comp_up: '3000', atem_stream: true, obs_stream: 'Streaming' }) });
+  world = { topics: { status: late, alerts: [] } }; at('2026-12-16T20:20:10-07:00'); await run(env2, '2026-12-16T20:20:00-07:00');
+  ok('history: a service running long still waits', !(await env2.STATE.get('history')), await env2.STATE.get('history')); }
 Date.now = RD; console.log(fails ? fails + ' FAILED' : 'all passed'); process.exit(fails ? 1 : 0);

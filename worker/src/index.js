@@ -795,14 +795,20 @@ async function writeHistory(env, ts) {
   const now = denverClock(ts);
   // 10 minutes after the scheduled end, or later if the service was extended (Companion still live): written
   // once, as soon as Companion reports the stream stopped (up to 90 minutes after the scheduled end).
-  const svc = SERVICES.find(x => x.day === now.day && now.min >= x.end + 10 && now.min <= x.end + 90 && applies(x, ts));
-  if (!svc) return 'nothing due';
+  const due = SERVICES.filter(x => x.day === now.day && now.min >= x.end + 10 && now.min <= x.end + 90 && applies(x, ts)).sort((a, b) => a.start - b.start);
+  if (!due.length) return 'nothing due';
   const date = denverDate(ts), dayStart = ts / 1000 - now.min * 60;
+  let svc = null;
+  for (const x of due) if (!await env.STATE.get('hw_' + date + '_' + x.key)) { svc = x; break; }
+  if (!svc) return 'already written';
   const flag = 'hw_' + date + '_' + svc.key;
-  if (await env.STATE.get(flag)) return 'already written';
+  // Services can run back to back (Dec 20: 15 minutes apart). Once the next one is due on air, a live stream is that
+  // service's, not this one running long, so this one is written instead of waiting until its window passes.
+  const next = SERVICES.filter(x => x.day === now.day && x.start > svc.start && applies(x, ts)).sort((a, b) => a.start - b.start)[0];
+  const nextLive = next ? dayStart + (next.start - 10) * 60 : Infinity;
   const latest = await latestStatus();
-  if (latest && latest.j.live === '1') return 'still live (extended)';
-  const from = dayStart + (svc.start - 10) * 60, to = Math.max(dayStart + svc.end * 60, Math.min(ts / 1000, (latest && Number(latest.j.end_until)) || 0));
+  if (latest && latest.j.live === '1' && ts / 1000 < nextLive) return 'still live (extended)';
+  const from = dayStart + (svc.start - 10) * 60, to = Math.max(dayStart + svc.end * 60, Math.min(ts / 1000, nextLive, (latest && Number(latest.j.end_until)) || 0));
   const rows = (await statusSeries('4h')).filter(x => x.time >= from && x.time <= to && x.j.live === '1');
   const firstLive = rows.find(x => atemOn(x.j) || obsOn(x.j));
   const onTime = !!firstLive && firstLive.time <= dayStart + (svc.start + 2) * 60;

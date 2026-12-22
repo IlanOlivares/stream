@@ -35,6 +35,7 @@
   <div class="lines" id="lines" hidden></div>
   <div class="foot"><p class="m">Written from the service records. <a href="./">Open the dashboard</a></p><button type="button" id="copy" hidden>Copy as text</button></div>
 </main>
+<script src="worker/src/schedule.js"></script>
 <script>
 (function () {
   var WORKER = 'https://abundant-stream.proud-base-a9ba.workers.dev';
@@ -43,34 +44,37 @@
   function time(label) { return String(label).replace(/^\w+ /, ''); }
   function words(n) { return ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six'][n] || String(n); }
   function line(h) {
-    if (h.ok) return '<i style="left:0;width:100%"></i>';
+    if (h.ok || (h.reports && h.onTime && !h.bothDownMin && !h.backupMin && !h.atemDownMin && !h.recordingGapMin)) return '<i style="left:0;width:100%"></i>';
     if (h.bothDownMin) return '<i style="left:0;width:88%"></i><i class="x" style="left:90%;width:10%"></i>';
     if (h.reports && !h.onTime) return '<i class="l" style="left:0;width:5%"></i><i style="left:7%;width:93%"></i>';
     return '<i style="left:0;width:44%"></i><i class="a" style="left:46%;width:4%"></i><i style="left:52%;width:48%"></i>';
   }
-  fetch(WORKER + '/history', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (list) {
+  Promise.all([fetch(WORKER + '/history', { cache: 'no-store' }).then(function (r) { return r.json(); }), fetch('schedule.json', { cache: 'no-store' }).then(function (r) { return r.json(); }).catch(function () { return null; })]).then(function (got) {
+    var list = got[0], sched = got[1];
     var suns = (list || []).filter(function (h) { return h && h.date && d(h.date).getUTCDay() === 0; });
     if (!suns.length) { document.getElementById('say').textContent = 'No Sunday on record yet.'; return; }
     var last = suns.map(function (h) { return h.date; }).sort().pop();
     var day = suns.filter(function (h) { return h.date === last; }).sort(function (a, b) { return mins(a.label) - mins(b.label); });
     var n = day.length, late = day.filter(function (h) { return h.reports && !h.onTime; }), dark = day.filter(function (h) { return h.bothDownMin; });
-    var bk = day.filter(function (h) { return !h.bothDownMin && (h.backupMin || h.atemDownMin); }), allOk = day.every(function (h) { return h.ok; });
+    var bk = day.filter(function (h) { return !h.bothDownMin && (h.backupMin || h.atemDownMin); });
     var peak = Math.max.apply(null, day.map(function (h) { return h.peakViewers || 0; }));
     // How this Sunday's peak compares with the Sundays before it on record.
     var byDate = {}; suns.forEach(function (h) { byDate[h.date] = Math.max(byDate[h.date] || 0, h.peakViewers || 0); });
     var prior = Object.keys(byDate).filter(function (k) { return k < last; }).sort().reverse(), streak = 0;
     for (var i = 0; i < prior.length && byDate[prior[i]] < peak; i++) streak++;
+    // Never say "all" when a scheduled service has no record.
+    var planned = sched && window.AbundantSchedule ? window.AbundantSchedule.servicesOn(sched, last).filter(function (x) { return !x.replay; }) : [];
+    var missing = planned.filter(function (p) { return !day.some(function (h) { return h.label === p.short; }); });
     var s = [];
     s.push(late.length ? (n - late.length) + ' of the ' + n + ' services went out on time; the ' + late.map(function (h) { return time(h.label); }).join(' and ') + ' started late.'
-      : (n === 1 ? 'The service' : n === 2 ? 'Both services' : 'All ' + words(n).toLowerCase() + ' services') + ' went out on time.');
+      : missing.length ? words(n) + ' of the ' + words(planned.length).toLowerCase() + ' services ' + (n === 1 ? 'is' : 'are') + ' on record, and ' + (n === 1 ? 'it went out on time.' : n === 2 ? 'both went out on time.' : 'all ' + words(n).toLowerCase() + ' went out on time.') + ' The ' + missing.map(function (p) { return time(p.short); }).join(' and ') + ' wasn’t recorded in the log.' : (n === 1 ? 'The service' : n === 2 ? 'Both services' : 'All ' + words(n).toLowerCase() + ' services') + ' went out on time.');
     if (dark.length) s.push('During the ' + time(dark[0].label) + ', viewers saw nothing for ' + dark[0].bothDownMin + (dark[0].bothDownMin === 1 ? ' minute.' : ' minutes.'));
-    if (bk.length) { var b = bk[0], mm = b.backupMin || b.atemDownMin; s.push('For ' + (mm === 1 ? 'a minute' : mm + ' minutes') + ' during the ' + time(b.label) + ', the backup carried the stream, and nobody watching would have noticed.'); }
-    // A service can carry a note the sentences above don't explain (an alert, a recording gap): say so plainly.
-    var other = day.filter(function (h) { return !h.ok && !h.bothDownMin && !(h.backupMin || h.atemDownMin) && !(h.reports && !h.onTime); });
-    if (other.length) { var o1 = other[0]; s.push(o1.recordingGapMin ? 'During the ' + time(o1.label) + ', the second recording missed ' + o1.recordingGapMin + (o1.recordingGapMin === 1 ? ' minute; the main recording was unaffected.' : ' minutes; the main recording was unaffected.')
-      : 'The ' + other.map(function (h) { return time(h.label); }).join(' and ') + ' raised ' + (other.length === 1 && o1.alerts === 1 ? 'an alert' : 'alerts') + ' for the stream team; the stream itself stayed up.'); }
+    if (bk.length) { var b = bk[0], mm = b.backupMin || b.atemDownMin; s.push('For ' + (mm === 1 ? 'a minute' : mm + ' minutes') + ' during the ' + time(b.label) + ', the backup carried the stream, and it stayed up.'); }
+    var gap = day.filter(function (h) { return h.recordingGapMin; })[0];
+    if (gap) s.push('OBS missed ' + gap.recordingGapMin + (gap.recordingGapMin === 1 ? ' minute' : ' minutes') + ' of recording during the ' + time(gap.label) + '.');
+    var calm = !late.length && !dark.length && !bk.length && !gap && day.every(function (h) { return h.reports; });
     if (peak) s.push('At the peak, ' + peak.toLocaleString('en-US') + ' people were watching on YouTube' + (streak >= 2 ? ', the most in ' + (streak + 1) + ' weeks.' : '.'));
-    var title = allOk ? 'Sunday went well.' : dark.length ? 'Sunday had a rough patch.' : 'Sunday went out, with a note or two.';
+    var title = calm ? 'Sunday went well.' : dark.length ? 'Sunday had a rough patch.' : 'Sunday went out, with a note or two.';
     document.getElementById('from').textContent = 'From Abundant Stream, about ' + d(last).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' });
     document.getElementById('say').textContent = title; document.getElementById('body').textContent = s.join(' ');
     var L = document.getElementById('lines'); L.innerHTML = day.map(function (h) { return '<div class="ln"><span class="m">' + time(h.label).replace(/[^\d:]/g, '') + '</span><div class="t">' + line(h) + '</div></div>'; }).join(''); L.hidden = false;

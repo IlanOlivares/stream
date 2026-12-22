@@ -42,7 +42,7 @@
 <script>
 (function () {
   var NTFY = 'https://ntfy.sh/', TOPIC = 'abundant-status-m4p8w2', WORKER = 'https://abundant-stream.proud-base-a9ba.workers.dev', TZ = 'America/Denver';
-  var last = null, lastT = 0, today = null;
+  var last = null, lastT = 0, polled = false, today = null;
   function $(id) { return document.getElementById(id); }
   function set(id, t) { var e = $(id); if (e.textContent !== t) e.textContent = t; }
   function denverMin() { var p = new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23' }).formatToParts(new Date()), o = {}; p.forEach(function (x) { o[x.type] = +x.value; }); return o.hour * 60 + o.minute + o.second / 60; }
@@ -50,25 +50,28 @@
   function hm(s) { var p = String(s || '').split(':'); return p.length < 2 ? '' : (+p[0]) + ' h ' + (+p[1]) + ' m'; }
   function take(m) { try { if (m.event !== 'message' || m.time < lastT) return; var j = JSON.parse(m.message); lastT = m.time; last = j; } catch (e) {} }
   function poll() {
-    fetch(NTFY + TOPIC + '/json?poll=1' + String.fromCharCode(38) + 'since=20m', { cache: 'no-store' }).then(function (r) { return r.text(); })
-      .then(function (t) { t.split('\n').forEach(function (l) { try { take(JSON.parse(l)); } catch (e) {} }); render(); }).catch(render);
+    fetch(NTFY + TOPIC + '/json?poll=1' + String.fromCharCode(38) + 'since=2h', { cache: 'no-store' }).then(function (r) { return r.text(); })
+      .then(function (t) { t.split('\n').forEach(function (l) { try { take(JSON.parse(l)); } catch (e) {} }); polled = true; render(); }).catch(render);
   }
   function sched() { fetch(WORKER + '/schedule/today', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) { today = (j && j.services) || []; render(); }).catch(function () {}); }
   function render() {
     var m = denverMin(), nowS = Date.now() / 1000, age = lastT ? nowS - lastT : 1e9;
     var live = !!(last && last.live === '1'), atem = !!last && (last.atem_stream === true || last.atem_stream === 'true'), obs = !!last && !!last.obs_stream && last.obs_stream !== 'Off-Air';
     var rec = !!last && !!last.obs_rec && last.obs_rec !== 'Stopped', hd = !!last && /^record/i.test(last.hd_status || '');
-    var svc = null; (today || []).forEach(function (s) { if (!s.replay && m >= s.start - 45 && m <= s.end + 20 && !svc) svc = s; });
+    var svc = null; (today || []).forEach(function (s) { if (!s.replay && m >= s.start - 45 && m <= s.end + 20 && (!svc || m >= s.start - 10)) svc = s; });
     var c = 'off', say, sub = '';
     set('clock', clock(m, true)); set('svc', svc ? svc.label : 'Abundant Stream');
-    if (!lastT) { say = 'Checking in…'; }
+    var started = !svc || m >= svc.start - 5; // no schedule to go by: judge the equipment on its own
+    if (!lastT) { say = polled ? 'No word from the church Mac.' : 'Checking in…'; c = polled ? 'warn' : 'off'; sub = polled ? 'Nothing in the last two hours. Check that the Mac is awake and Companion is open.' : ''; }
     else if (live && age > 180) { c = 'warn'; say = 'Check Companion on the church Mac.'; sub = 'This screen has not heard from it in ' + Math.round(age / 60) + ' minutes, so it cannot tell what is happening.'; }
     else if (live && !atem && !obs) { c = 'bad'; say = 'Nothing is streaming.'; sub = 'Check the ATEM’s stream and OBS on the church Mac.'; }
-    else if (live && !hd && svc && m >= svc.start - 5) { c = 'bad'; say = 'Press record on the HyperDeck.'; sub = 'The service is on and it isn’t recording yet.' + (rec ? ' OBS is recording, so nothing is lost so far.' : ''); }
+    else if (live && !hd && started) { c = 'bad'; say = 'Press record on the HyperDeck.'; sub = 'The service is on and it isn’t recording yet.' + (rec ? ' OBS is recording, so nothing is lost so far.' : ''); }
     else if (live && !atem) { c = 'warn'; say = 'The ATEM stopped streaming.'; sub = 'Viewers are still watching through the OBS backup. Check the ATEM’s stream.'; }
     else if (live && !obs) { c = 'warn'; say = 'The OBS backup isn’t streaming.'; sub = 'The ATEM is carrying the service. Start the stream in OBS so there is a backup.'; }
-    else if (live && !rec && svc && m >= svc.start) { c = 'warn'; say = 'OBS isn’t recording.'; sub = 'The HyperDeck is recording. Start the recording in OBS as the second copy.'; }
+    else if (live && !rec && started) { c = 'warn'; say = 'OBS isn’t recording.'; sub = 'The HyperDeck has it. Start the recording in OBS as the second copy.'; }
     else if (live) { c = ''; say = 'On air. All good.'; sub = 'Nothing needs doing. This screen will say so if that changes.'; }
+    else if (age > 45 * 60) { c = 'warn'; say = 'No word from the church Mac.'; sub = 'It last checked in ' + Math.round(age / 60) + ' minutes ago. Check that it is awake and Companion is open.'; }
+    else if (svc && m >= svc.start && m < svc.end - 15 && !atem && !obs) { c = 'bad'; say = 'The stream hasn’t started.'; sub = 'The service began at ' + clock(svc.start) + '. Press Go Live in Companion.'; }
     else if (svc && m < svc.start) { say = 'Going live at ' + clock(svc.start - 10, true) + '.'; sub = 'The service starts at ' + clock(svc.start) + '. Everything starts on its own.'; }
     else { say = 'Off air.'; sub = age < 3600 ? 'The church Mac checked in ' + Math.max(1, Math.round(age / 60)) + ' min ago.' : ''; }
     $('mid').className = 'mid' + (c ? ' ' + c : ''); set('say', say); set('sub', sub);

@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400..700&display=swap">
 <style>
   /* Every service on record as a line, one row per week. A mark is the only thing that breaks the pattern:
-     red at the start = started late, amber = time on the backup, a red outline = viewers saw nothing.
+     an amber dot = an alert went to the phone, red at the start = started late, amber bar = time on the backup, a red outline = viewers saw nothing.
      A thin grey line means nothing is on record for that slot. Drawn from the worker's /history. */
   :root { --bg: #fff; --line: #E6E8EB; --line-2: #D5D9DF; --ink: #101214; --ink-2: #5C636E; --mint: #0A8754; --mint-ink: #086B43; --sun: #C77700; --rose: #C8312A; color-scheme: light; }
   @media (prefers-color-scheme: dark) { :root { --bg: #0E1012; --line: #24282D; --line-2: #3A3F46; --ink: #F2F3F5; --ink-2: #9AA1AC; --mint: #2DBE82; --mint-ink: #4FD19A; --sun: #E0A030; --rose: #FF6B5E; color-scheme: dark; } }
@@ -28,6 +28,7 @@
   .t { position: relative; height: 6px; }
   .t i { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: var(--mint); }
   .t i.a { background: var(--sun); } .t i.l { background: var(--rose); } .t i.x { background: none; border: 1.5px solid var(--rose); box-sizing: border-box; }
+  .t i.d { top: -1px; bottom: -1px; width: 8px; border-radius: 50%; background: var(--sun); box-shadow: 0 0 0 2px var(--bg); }
   .t i.n { top: 2.5px; bottom: 2.5px; background: var(--line); }
   .note { margin: 16px 0 0 96px; font-size: 14px; color: var(--ink-2); }
   h2 { margin: 56px 0 12px; padding-top: 30px; border-top: 1px solid var(--line); font-size: 15px; font-weight: 600; }
@@ -44,7 +45,7 @@
   <h1 id="say">Loading the record…</h1>
   <p class="sub" id="sub"></p>
   <div class="grid" id="grid" role="img" aria-label="Every service on record as a line, one row per week."></div>
-  <p class="note" id="note" hidden>A thin grey line means nothing is on record for that slot.</p>
+  <p class="note" id="note" hidden>An amber dot means an alert went to the phone. A thin grey line means nothing is on record for that slot.</p>
   <div id="marked" hidden><h2 id="marked-h"></h2><div class="list" id="list"></div></div>
 </main>
 <script>
@@ -59,13 +60,16 @@
     var n = []; if (!h.reports) n.push('No live reports arrived'); else if (!h.onTime) n.push('Started late');
     if (h.bothDownMin) n.push('viewers saw nothing for ' + h.bothDownMin + ' min'); else if (h.backupMin || h.atemDownMin) n.push((h.backupMin || h.atemDownMin) + ' min on the backup');
     if (h.recordingGapMin) n.push('OBS not recording for ' + h.recordingGapMin + ' min');
+    if (!n.length && h.alerts) n.push(h.alerts === 1 ? 'One alert to the phone' : h.alerts + ' alerts to the phone');
     var s = n.join(', '); return s.charAt(0).toUpperCase() + s.slice(1);
   }
+  function alertOnly(h) { return !h.ok && h.reports && h.onTime && !h.bothDownMin && !h.backupMin && !h.atemDownMin && !h.recordingGapMin; }
   function line(h) {
     if (!h) return '<div class="t"><i class="n" style="left:0;width:100%"></i></div>';
     if (h.ok) return '<div class="t"><i style="left:0;width:100%"></i></div>';
     if (h.bothDownMin) return '<div class="t"><i style="left:0;width:88%"></i><i class="x" style="left:90%;width:10%"></i></div>';
     if (h.reports && !h.onTime) return '<div class="t"><i class="l" style="left:0;width:6%"></i><i style="left:8%;width:92%"></i></div>';
+    if (alertOnly(h)) return '<div class="t"><i style="left:0;width:100%"></i><i class="d" style="left:48%"></i></div>';
     return '<div class="t"><i style="left:0;width:44%"></i><i class="a" style="left:46%;width:6%"></i><i style="left:54%;width:46%"></i></div>';
   }
   fetch(WORKER + '/history', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (list) {
@@ -90,7 +94,7 @@
     document.getElementById('kick').textContent = 'Every service on record since ' + fmt(list[0].date, { month: 'long', day: 'numeric', year: 'numeric' });
     document.getElementById('say').textContent = n + ' services. ' + (n - bad.length) + ' ran without a mark.';
     var dark = list.filter(function (h) { return h.bothDownMin; }).length;
-    document.getElementById('sub').textContent = bad.length ? (bad.length === 1 ? 'One had' : bad.length + ' had') + ' something worth noting. ' + (dark ? dark + ' went dark for viewers at some point.' : 'None of them went dark for viewers.') : 'Nothing worth noting in any of them.';
+    document.getElementById('sub').textContent = bad.length && bad.every(alertOnly) ? (bad.length === 1 ? 'The other one' : 'The other ' + bad.length) + ' sent an alert to the phone, and still ran on time from start to finish.' : bad.length ? (bad.length === 1 ? 'One had' : bad.length + ' had') + ' something worth noting. ' + (dark ? dark + ' went dark for viewers at some point.' : 'None of them went dark for viewers.') : 'Nothing worth noting in any of them.';
     if (bad.length) {
       document.getElementById('marked-h').textContent = bad.length === 1 ? 'The one with a mark' : 'The ' + bad.length + ' with a mark';
       document.getElementById('list').innerHTML = bad.slice().reverse().map(function (h) { return '<div><b style="font-weight:600">' + esc(fmt(h.date, { month: 'short', day: 'numeric' }) + ', ' + h.label) + '</b><span>' + esc(what(h) || 'See the alerts') + '</span></div>'; }).join('');
