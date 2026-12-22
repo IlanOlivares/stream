@@ -16,13 +16,13 @@
   body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 "Instrument Sans", -apple-system, "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
   main { max-width: 560px; margin: 0 auto; padding: 48px 24px 72px; }
   .m { font-size: 14px; color: var(--ink-2); margin: 0; }
-  h1 { margin: 18px 0 0; font-size: 38px; line-height: 1.1; letter-spacing: -.03em; font-weight: 600; }
+  h1 { margin: 18px 0 0; font-size: 46px; line-height: 1; letter-spacing: -.04em; font-weight: 600; }
   .body { margin: 22px 0 0; font-size: 18px; line-height: 1.55; }
-  .lines { margin-top: 34px; padding-top: 22px; border-top: 1px solid var(--line); }
-  .ln { display: grid; grid-template-columns: 64px minmax(0, 1fr); column-gap: 16px; align-items: center; height: 30px; }
-  .t { position: relative; height: 10px; } .t i { position: absolute; top: 0; bottom: 0; border-radius: 5px; background: var(--mint); }
+  .lines { margin-top: 30px; }
+  .ln { display: grid; grid-template-columns: 64px minmax(0, 1fr); column-gap: 16px; align-items: center; height: 34px; }
+  .t { position: relative; height: 22px; } .t i { position: absolute; top: 0; bottom: 0; border-radius: 7px; background: var(--mint); }
   .t i.a { background: var(--sun); } .t i.l { background: var(--rose); } .t i.x { background: none; border: 2px solid var(--rose); box-sizing: border-box; }
-  .foot { margin-top: 40px; padding-top: 18px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+  .foot { margin-top: 40px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
   button { font: 600 15px "Instrument Sans", system-ui, sans-serif; padding: 11px 18px; border-radius: 999px; border: 1.5px solid var(--line-2); background: none; color: var(--ink); cursor: pointer; min-height: 44px; }
   a { color: var(--mint-ink); font-weight: 600; text-decoration: none; }
 </style>
@@ -35,6 +35,8 @@
   <div class="lines" id="lines" hidden></div>
   <div class="foot"><p class="m">Written from the service records. <a href="./">Open the dashboard</a></p><button type="button" id="copy" hidden>Copy as text</button></div>
 </main>
+<script src="range.js?v=1"></script>
+<script>if (window.RANGE) RANGE.page({ after: '#say', room: 130, white: '#from,h1' });</script>
 <script src="worker/src/schedule.js"></script>
 <script>
 (function () {

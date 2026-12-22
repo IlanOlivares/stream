@@ -19,21 +19,21 @@
   a { color: var(--mint-ink); font-weight: 600; text-decoration: none; }
   .brand { font-weight: 700; font-size: 19px; letter-spacing: -.02em; color: var(--ink); }
   .kick { margin: 44px 0 0; font-size: 15px; font-weight: 600; color: var(--ink-2); }
-  h1 { margin: 10px 0 0; font-size: clamp(32px, 4.2vw, 46px); line-height: 1.06; letter-spacing: -.03em; font-weight: 600; max-width: 900px; }
+  h1 { margin: 10px 0 0; font-size: clamp(38px, 5.6vw, 64px); line-height: 1; letter-spacing: -.04em; text-wrap: balance; font-weight: 600; max-width: 900px; }
   .sub { margin: 14px 0 0; font-size: 18px; color: var(--ink-2); max-width: 760px; }
   .grid { margin-top: 44px; }
-  .r { display: grid; grid-template-columns: 76px repeat(var(--n), minmax(0, 1fr)); column-gap: 20px; align-items: center; height: 14px; }
-  .r.h { height: auto; padding-bottom: 10px; margin-bottom: 8px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--ink-2); }
+  .r { display: grid; grid-template-columns: 76px repeat(var(--n), minmax(0, 1fr)); column-gap: 20px; align-items: center; height: 22px; }
+  .r.h { height: auto; padding-bottom: 10px; font-size: 13px; color: var(--ink-2); }
   .r > span { font-size: 12.5px; color: var(--ink-2); white-space: nowrap; }
-  .t { position: relative; height: 6px; }
-  .t i { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: var(--mint); }
+  .t { position: relative; height: 14px; }
+  .t i { position: absolute; top: 0; bottom: 0; border-radius: 5px; background: var(--mint); }
   .t i.a { background: var(--sun); } .t i.l { background: var(--rose); } .t i.x { background: none; border: 1.5px solid var(--rose); box-sizing: border-box; }
-  .t i.d { top: -1px; bottom: -1px; width: 8px; border-radius: 50%; background: var(--sun); box-shadow: 0 0 0 2px var(--bg); }
-  .t i.n { top: 2.5px; bottom: 2.5px; background: var(--line); }
+  .t i.d { top: 2px; bottom: 2px; width: 10px; border-radius: 50%; background: var(--sun); box-shadow: 0 0 0 2px var(--bg); }
+  .t i.n { top: 5px; bottom: 5px; border-radius: 2px; background: var(--line); }
   .note { margin: 16px 0 0 96px; font-size: 14px; color: var(--ink-2); }
-  h2 { margin: 56px 0 12px; padding-top: 30px; border-top: 1px solid var(--line); font-size: 15px; font-weight: 600; }
-  .list { column-count: 2; column-gap: 56px; border-top: 1px solid var(--line); }
-  .list div { display: flex; justify-content: space-between; gap: 16px; padding: 13px 0; border-bottom: 1px solid var(--line); break-inside: avoid; }
+  h2 { margin: 56px 0 12px; font-size: 26px; letter-spacing: -.03em; font-weight: 600; }
+  .list { column-count: 2; column-gap: 56px; }
+  .list div { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; break-inside: avoid; }
   .list span { font-size: 14px; color: var(--ink-2); text-align: right; }
   @media (max-width: 720px) { main { padding: 18px 16px 60px; } .r { grid-template-columns: 38px repeat(var(--n), minmax(0, 1fr)); column-gap: 8px; } .r.h { font-size: 11px; } .note { margin-left: 46px; } .list { column-count: 1; } }
 </style>
@@ -48,6 +48,8 @@
   <p class="note" id="note" hidden>An amber dot means an alert went to the phone. A thin grey line means nothing is on record for that slot.</p>
   <div id="marked" hidden><h2 id="marked-h"></h2><div class="list" id="list"></div></div>
 </main>
+<script src="range.js?v=1"></script>
+<script>if (window.RANGE) RANGE.page({ after: '#sub', room: 170, white: '.brand,.kick,h1,.sub' });</script>
 <script>
 (function () {
   var WORKER = 'https://abundant-stream.proud-base-a9ba.workers.dev';
@@ -80,7 +82,7 @@
       var w = monday(h.date), wd = d(h.date).getUTCDay(), o = weeks[w] || (weeks[w] = { wed: null, sat: null, sun: [], other: [] });
       if (wd === 3 && !o.wed) o.wed = h; else if (wd === 6 && !o.sat) o.sat = h; else if (wd === 0) { o.sun.push(h); maxSun = Math.max(maxSun, o.sun.length); } else { o.other.push(h); other = true; }
     });
-    var cols = ['Wed', 'Sat'].concat(Array.apply(null, Array(maxSun)).map(function (_, i) { return maxSun === 1 ? 'Sun' : 'Sun ' + (i + 1); })).concat(other ? ['Other days'] : []);
+    var cols = ['Wed', 'Sat'].concat(Array.apply(null, Array(maxSun)).map(function (_, i) { return maxSun === 1 ? 'Sun' : 'Sun ' + (i + 1); })).concat(other ? ['Other'] : []);
     var grid = document.getElementById('grid'); grid.style.setProperty('--n', cols.length);
     var html = '<div class="r h"><span></span>' + cols.map(function (c) { return '<span>' + c + '</span>'; }).join('') + '</div>', prev = '';
     Object.keys(weeks).sort().forEach(function (w) {

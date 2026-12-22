@@ -1336,8 +1336,12 @@ input[type=text],input[type=url],input[type=password],input:not([type]),select,t
 .preview-title{background:var(--sunk)}
 button.go{border-radius:14px}
 .q0.done{padding:14px 0}
+/* The range (range.js): blocks instead of rules, like the dashboard. The mountains stay low so the first question is close. */
+.card{border-top:0;padding:18px 0 6px}
+input[type=text],input[type=url],input[type=password],input:not([type]),select,textarea,.opt-b{background-color:var(--sunk);border-color:transparent}
+.opt input:checked+.opt-b{background:var(--ok-bg);border-color:var(--rose)}
 </style></head><body>
-<header id="shell" data-section="week" data-back="#week" data-back-label="Back to Week" hidden></header>
+<header id="shell" data-section="form" data-back="#now" data-back-label="Back to the dashboard" hidden></header>
 <main>
 <div class="brand">Abundant Stream</div>
 <h1>Service Info</h1>
@@ -1502,6 +1506,7 @@ refresh();
 </script>` : '<div class="msg no">The form isn\'t turned on yet.</div>'}
 </main>
 <script>if(document.documentElement.classList.contains('in-dash')){var h=document.getElementById('shell');h.hidden=false;var sc=document.createElement('script');sc.src='${PAGES}shell.js';document.body.appendChild(sc)}</script>
+<script src="${PAGES}range.js?v=1"></script><script>if(window.RANGE)RANGE.page({after:'.lede',room:104,white:'main>.brand,h1,.lede'})</script>
 </body></html>`;
 }
 // The day's speaker for the on-demand media item, only once every live service that day has ended (plus 30 minutes,

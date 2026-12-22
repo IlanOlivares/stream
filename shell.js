@@ -56,10 +56,10 @@
   var sec = el.getAttribute('data-section');
   el.className = 'shell';
   el.innerHTML = '<a class="brand" data-hash="#now" href="#">Abundant Stream</a>' +
-    '<nav class="shell-views" aria-label="Dashboard sections">' + ['now', 'week', 'history', 'tools'].map(function (k) {
-      return '<a data-hash="#' + k + '" href="#"' + (k === sec ? ' aria-current="page"' : '') + '><svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[k] + '</svg>' + k.charAt(0).toUpperCase() + k.slice(1) + '</a>';
+    '<nav class="shell-views" aria-label="Dashboard sections">' + ['now', 'history', 'tools'].map(function (k) {
+      return '<a data-hash="#' + k + '" href="#"' + (k === sec ? ' aria-current="page"' : '') + '><svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[k] + '</svg>' + (k === 'history' ? 'Reports' : k.charAt(0).toUpperCase() + k.slice(1)) + '</a>';
     }).join('') + '</nav>' +
-    '<div class="shell-r">' + (/\/prep\/form/.test(location.pathname) ? '' : '<a class="shell-add" aria-label="Send service info" href="#"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>Service Info</span></a>') + '<div class="shell-tally" role="status" hidden><i></i><span>Off Air</span></div>' +
+    '<div class="shell-r">' + (/\/prep\/form/.test(location.pathname) ? '' : '<a class="shell-add" aria-label="Send service info" href="#"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>Send service info</span></a>') + '<div class="shell-tally" role="status" hidden><i></i><span>Off Air</span></div>' +
     '<button class="shell-theme" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.5a6.5 6.5 0 0 1 0 13z" fill="currentColor"/></svg></button></div>';
   var back = el.getAttribute('data-back');
   if (back) {
