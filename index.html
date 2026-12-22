@@ -2410,7 +2410,7 @@
       var base = H - [.34, .2, .1][k] * rh, sh = [.2, .75, .5][k], amp = tall * [.78, .82, .8][k];
       var tops = set.map(function (h, i) { return [W * (i + sh) / Math.max(per, 1), base - h.peakViewers / max * amp]; });
       var col = k === 2 ? bg : mix(mix(c[2], c[0], [.42, .78][k]), '#1A2142', .15), P = ridgePts(tops, W, base, 17 + k * 131);
-      x += '<path class="rg r' + k + '" fill="' + col + '" d="M-40 ' + (H + 200) + ' L' + P.map(function (p) { return p[0].toFixed(1) + ' ' + Math.min(H - (k === 2 ? 8 : 0), p[1]).toFixed(1); }).join(' L') + ' L' + (W + 40) + ' ' + (H + 200) + ' Z"/>';
+      x += '<path class="rg r' + k + '" fill="' + col + '" d="M-40 ' + (k === 2 ? H + 200 : H - 4) + ' L' + P.map(function (p) { return p[0].toFixed(1) + ' ' + Math.min(H - 8, p[1]).toFixed(1); }).join(' L') + ' L' + (W + 40) + ' ' + (k === 2 ? H + 200 : H - 4) + ' Z"/>';
       tops.forEach(function (t, i) { var h = set[i]; hits += '<circle class="pk" cx="' + t[0].toFixed(0) + '" cy="' + (t[1] + 14).toFixed(0) + '" r="24" fill="transparent" data-tip="' + esc(new Date(h.date + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' }) + '|' + String(h.label).replace(/^\w+ /, '') + ', ' + h.peakViewers.toLocaleString('en-US') + ' watching on YouTube at the peak') + '"/>'; });
     });
     el.style.setProperty('height', H + 'px'); el.innerHTML = x + hits + '</svg>';
