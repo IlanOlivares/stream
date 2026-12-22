@@ -248,4 +248,13 @@ let fails = 0; const ok = (name, cond, extra) => { if (!cond) fails++; console.l
   ok('mark: start and end', JSON.stringify(e.message) === '[562,601]', e);
   const g = await (await W.fetch(new Request('https://w.example/log?date=' + D + '&key=sun9'), env, { waitUntil() {} })).json(); ok('mark: in the service record', JSON.stringify(g.message) === '[562,601]', g);
   ok('mark: undo', JSON.stringify((await post({ date: D, key: 'sun9', kind: 'undo' })).message) === '[562]'); }
+// Cut points: when the HyperDeck started, from the reports, and which files are on the Mac Mini.
+{ const env = mkEnv(); env.FILES_TOKEN = 'tok'; sent = []; const D = '2026-12-13', rows = [];
+  for (let m = 525; m <= 625; m++) rows.push({ time: T(D + 'T00:00:04-07:00') / 1000 + m * 60, message: JSON.stringify({ live: m >= 530 && m < 620 ? '1' : '0', t: String(T(D + 'T00:00:04-07:00') / 1000 + m * 60), atem_stream: true, obs_stream: 'Live', obs_rec: 'Recording', hd_status: m >= 536 && m < 622 ? 'record' : 'stopped', comp_up: '9000' }) });
+  world = { topics: { status: () => rows, alerts: [] }, channels: [], upcoming: [] };
+  const post = n => W.fetch(new Request('https://w.example/files', { method: 'POST', headers: { authorization: 'Bearer tok' }, body: JSON.stringify({ job: 'pull', state: 'done', name: n, size: 5e9, done: 5e9, folder: 'X' }) }), env, { waitUntil() {} });
+  at(D + 'T10:36:00-07:00'); await run(env, D + 'T10:36:00-07:00'); await post('HyperDeck_2612130855_0212.mp4');
+  const g = await (await W.fetch(new Request('https://w.example/log?date=' + D + '&key=sun9'), env, { waitUntil() {} })).json(), z = T(D + 'T00:00:04-07:00') / 1000;
+  ok('cut points: the HyperDeck started between two reports', g.hdRuns && g.hdRuns.length === 1 && g.hdRuns[0][0] === z + 535 * 60 && g.hdRuns[0][1] === z + 536 * 60, g.hdRuns);
+  ok('cut points: the file on the Mac Mini', g.recs && g.recs[0].name === 'HyperDeck_2612130855_0212.mp4', g.recs); }
 Date.now = RD; console.log(fails ? fails + ' FAILED' : 'all passed'); process.exit(fails ? 1 : 0);

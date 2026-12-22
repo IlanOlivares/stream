@@ -76,3 +76,10 @@ light or dark setting.
   [start, end]` in minutes of the day; the timeline and Reports draw it. A Companion button can post the same thing later.
 - Reports over time: `renderTrends()`. Growth is claimed only with 8 or more of the same regular service. Git tag
   `before-range` is the look before this.
+
+## Cut points
+
+Reports shows where the message is inside the HyperDeck's file. The dashboard's "The message is starting" and "The message just ended"
+buttons give the clock times; the HyperDeck's start comes from the minute reports around it (`hdRuns` in the service record) and from the
+recording's name (`HyperDeck_YYMMDDHHMM_NNNN`, kept in `rec_<date>` when the Mac Mini finishes copying it). The start is known to about a
+minute, so the first time is the earliest the message can begin and the second the latest it can end. No button presses, no cut points.

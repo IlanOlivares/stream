@@ -306,6 +306,9 @@ async function filesUpdate(env, b, now) {
   // Repeat reports of an already finished transfer are ignored, so a retry from the Mac never sends a second message.
   if (same && prev.state === b.state && b.state !== 'running') return { ok: true, repeat: true };
   all[b.job] = rec;
+  // Remember which recordings are on the Mac Mini, by the day in their name (HyperDeck_YYMMDDHHMM_NNNN), for the cut points.
+  const fd = b.job === 'pull' && b.state === 'done' && /^HyperDeck_(\d\d)(\d\d)(\d\d)\d{4}_/i.exec(name);
+  if (fd) { const k = `rec_20${fd[1]}-${fd[2]}-${fd[3]}`, l = JSON.parse(await env.STATE.get(k) || '[]'); if (!l.some(x => x.name === name)) await env.STATE.put(k, JSON.stringify(l.concat([{ name, folder: rec.folder }]).slice(-8)), { expirationTtl: 400 * 86400 }); }
   await env.STATE.put('files', JSON.stringify(all));
   const where = rec.folder ? ` (${rec.folder})` : '';
   if (b.state === 'done') await notify(b.job === 'pull'
@@ -807,6 +810,18 @@ async function trackService(env, ts) {
   await env.STATE.put(key, JSON.stringify(cur), { expirationTtl: 2 * 86400 });
   return 'tracked';
 }
+// The HyperDeck's recordings as the reports saw them, [lo, hi, end]: it started after lo and by hi (epoch seconds; lo is
+// null when it was already recording in the first report), so a moment in the service can be found in the file.
+function hdRuns(series, to) {
+  const out = []; let last = null, on = false;
+  for (const x of series) {
+    if (x.time > to || x.j.hd_status === undefined) continue;
+    const rec = /^record/i.test(x.j.hd_status || '');
+    if (rec && !on) out.push([last, Math.round(x.time), null]); else if (!rec && on) out[out.length - 1][2] = Math.round(x.time);
+    on = rec; last = Math.round(x.time);
+  }
+  return out;
+}
 async function writeHistory(env, ts) {
   const now = denverClock(ts);
   // 10 minutes after the scheduled end, or later if the service was extended (Companion still live): written
@@ -825,7 +840,7 @@ async function writeHistory(env, ts) {
   const latest = await latestStatus();
   if (latest && latest.j.live === '1' && ts / 1000 < nextLive) return 'still live (extended)';
   const from = dayStart + (svc.start - 10) * 60, to = Math.max(dayStart + svc.end * 60, Math.min(ts / 1000, nextLive, (latest && Number(latest.j.end_until)) || 0));
-  const rows = (await statusSeries('4h')).filter(x => x.time >= from && x.time <= to && x.j.live === '1');
+  const series = await statusSeries('4h'), rows = series.filter(x => x.time >= from && x.time <= to && x.j.live === '1');
   const firstLive = rows.find(x => atemOn(x.j) || obsOn(x.j));
   const onTime = !!firstLive && firstLive.time <= dayStart + (svc.start + 2) * 60;
   const atemDown = rows.filter(x => !atemOn(x.j)).length, bothDown = rows.filter(x => !atemOn(x.j) && !obsOn(x.j)).length;
@@ -850,7 +865,7 @@ async function writeHistory(env, ts) {
     const tl = rows.map(x => [Math.round((x.time - from) / 60), atemOn(x.j) ? 1 : 0, obsOn(x.j) ? 1 : 0, x.j.obs_rec && x.j.obs_rec !== 'Stopped' ? 1 : 0,
       /^record/i.test(x.j.hd_status || '') ? 1 : 0, x.j.spanish && x.j.spanish !== 'Off-Air' ? 1 : 0, Math.round((parseFloat(x.j.kbps) || 0) / 100) / 10]);
     await env.STATE.put('log_' + date + '_' + svc.key, JSON.stringify({ date, key: svc.key, label: svc.label, from: Math.round(from), to: Math.round(to), start: svc.start, end: svc.end,
-      rows: tl, feed: feedLog.map(e => ({ t: e.t, from: e.from, to: e.to })), viewers: cur.v || [], dests: cur.d || [], destsTo: cur.dt || null, entry }), { expirationTtl: 400 * 86400 });
+      rows: tl, feed: feedLog.map(e => ({ t: e.t, from: e.from, to: e.to })), viewers: cur.v || [], dests: cur.d || [], destsTo: cur.dt || null, hdRuns: hdRuns(series, to), entry }), { expirationTtl: 400 * 86400 });
   } catch {}
   await notify(summaryText(entry, feedLog), 'summary', { Priority: 'low' }).catch(() => {});
   return 'written';
@@ -2061,7 +2076,7 @@ export default {
       const q = new URL(req.url).searchParams, date = q.get('date') || '', key = q.get('key') || '';
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^[a-z0-9]{1,16}$/i.test(key)) return json({ ok: false, error: 'date and key are required' });
       const log = await env.STATE.get('log_' + date + '_' + key), message = JSON.parse(await env.STATE.get('mark_' + date + '_' + key) || '[]');
-      if (log) return json(Object.assign({ ok: true, message }, JSON.parse(log)), 300);
+      if (log) return json(Object.assign({ ok: true, message, recs: JSON.parse(await env.STATE.get('rec_' + date) || '[]') }, JSON.parse(log)), 300);
       const cur = JSON.parse(await env.STATE.get('svc_' + date + '_' + key) || '{}');
       return json({ ok: true, pending: true, date, key, viewers: cur.v || [], dests: cur.d || [], destsTo: cur.dt || null, message }, 60);
     }

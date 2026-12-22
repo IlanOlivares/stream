@@ -541,6 +541,8 @@
   .slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
   .slot { background: var(--soft); border-radius: 22px; padding: 20px 22px 18px; } .slot b { font-weight: 600; font-size: 16px; display: block; } .slot .big { font-size: 44px; font-weight: 600; letter-spacing: -.04em; line-height: 1; margin: 10px 0 4px; font-variant-numeric: tabular-nums; } .slot p { margin: 0; font-size: 14.5px; color: var(--ink-2); }
   .slot .bars { display: flex; align-items: flex-end; gap: 5px; height: 76px; margin-top: 18px; } .slot .bars i { flex: 1; max-width: 56px; background: var(--mint); border-radius: 6px 6px 3px 3px; min-height: 4px; opacity: .32; } .slot .bars i:last-child { opacity: 1; }
+  .cuts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 14px; } .cut { position: relative; background: var(--soft); border-radius: 22px; padding: 20px 22px; } .cut b { font-weight: 600; font-size: 16px; }
+  .cut .tc { display: flex; align-items: center; gap: 14px; margin: 26px 0 14px; font-size: 34px; font-weight: 600; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; } .cut .tc i { flex: 1; min-width: 16px; height: 10px; border-radius: 5px; background: #4A5BD4; } .cut p { margin: 0; font-size: 14.5px; color: var(--ink-2); overflow-wrap: anywhere; } .cut button { position: absolute; top: 12px; right: 14px; min-height: 40px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--bg); color: var(--ink); font: 600 14px var(--font); cursor: pointer; }
   .gear { display: grid; gap: 12px; } .gear div { display: grid; grid-template-columns: 200px minmax(0, 1fr) 150px; gap: 20px; align-items: center; } .gear b { font-weight: 600; } .gear span { display: flex; gap: 4px; } .gear i { flex: 1; height: 24px; border-radius: 5px; background: var(--mint); } .gear i.a { background: var(--sun); } .gear i.x { background: var(--rose); } .gear i.n { background: var(--line-2); } .gear em { font-style: normal; font-size: 14.5px; color: var(--ink-2); text-align: right; }
   #v-history .two { margin-top: 64px; } ul.hist3 { border: 0; } ul.hist3 .er3 { border: 0; padding: 7px 0; } ul.hist3 .sc-t { height: 18px; } .feed li { border: 0; padding: 7px 0; }
   .lrow { border: 0; padding: 9px 0; }
@@ -558,6 +560,7 @@
     .sc-w { height: 84px; } .sc-w svg { height: 72px; }
     .gear div { grid-template-columns: minmax(0, 1fr) auto; row-gap: 5px; } .gear span { grid-column: 1 / -1; grid-row: 2; gap: 3px; }
     .slots { grid-template-columns: 1fr 1fr; gap: 10px; } .slot { padding: 16px 16px 14px; border-radius: 18px; } .slot b { font-size: 14.5px; } .slot .big { font-size: 36px; } .slot .bars { height: 56px; gap: 4px; margin-top: 12px; } .slot p { font-size: 13.5px; }
+    .cuts { grid-template-columns: 1fr; } .cut .tc { font-size: 28px; gap: 10px; }
     .tr3, #v-history .two { margin-top: 48px; } .tr3 h2, #v-history .two h2 { font-size: 24px; }
   }
 </style>
@@ -633,6 +636,7 @@
   <main id="v-history" class="view" hidden>
     <div id="rep" hidden></div>
     <div class="lead3 rep-head" id="rep-title"><div class="lead3-t"><p class="kick" id="r0-kick">Reports</p><h1 class="say" id="r0-say">Reading the record…</h1><p class="sub3" id="r0-sub"></p></div></div><div class="skyroom" id="rep-room"></div>
+    <section class="tr3" id="cuts" hidden></section>
     <section class="tr3" id="trend" hidden></section>
     <section class="tr3" id="gear" hidden></section>
     <div class="two">
@@ -2422,6 +2426,31 @@
     text('r0-sub', plural(day.length, 'service') + ' on record, and ' + (al ? plural(al, 'alert') + ' went' : 'no alerts went') + ' to your phone. The minute-by-minute report begins with the next service.');
   }
 
+  // ---- Cut points: where the message is inside the HyperDeck's file, for the edit. The file's start is known to the minute
+  // (its name, and the two reports around it), so the first number is the earliest the message can be and the second the
+  // latest it can end: the message is always inside them.
+  function hms(t) { t = Math.max(0, Math.round(t)); return Math.floor(t / 3600) + ':' + ('0' + Math.floor(t / 60) % 60).slice(-2) + ':' + ('0' + t % 60).slice(-2); }
+  function cutOf(L) {
+    var ms = L.message; if (!ms || ms[0] == null || ms[1] == null || !L.from) return null;
+    var day0 = L.from - (L.start - 10) * 60, a = day0 + ms[0] * 60, b = day0 + ms[1] * 60, run = null, file = null;
+    (L.hdRuns || []).forEach(function (r) { if (r[1] <= a + 60) run = r; });
+    if (run && run[2] && run[2] < a) run = null;
+    (L.recs || []).forEach(function (f) { var m = /^HyperDeck_\d{6}(\d\d)(\d\d)_/i.exec(f.name); if (!m) return; var t = day0 + (+m[1] * 60 + +m[2]) * 60; if (t > a) return; if (run && run[0] ? t + 60 < run[0] - 60 || t > run[1] + 60 : file && t < file.t) return; file = { t: t, name: f.name, folder: f.folder }; });
+    var lo = null, hi = null; if (run && run[0]) { lo = run[0]; hi = run[1]; }
+    if (file) { lo = lo === null ? file.t : Math.max(lo, file.t); hi = hi === null ? file.t + 60 : Math.min(hi, file.t + 60); if (hi < lo) { lo = file.t; hi = file.t + 60; } }
+    if (lo === null || b <= a) return null;
+    return { from: a - hi, to: b - lo, name: file && file.name, folder: file && file.folder, len: Math.round((b - a) / 60), cut: run && run[2] && run[2] < b };
+  }
+  function renderCuts() {
+    var el = $('cuts'), list = []; if (!el) return;
+    HISTLIST.slice(0, 8).forEach(function (h) { var L = LOGS[h.date + '_' + histKey(h)], c = L && cutOf(L); if (c) list.push([h, c, L]); });
+    list.sort(function (x, y) { return (y[1].name ? 1 : 0) - (x[1].name ? 1 : 0); }); el.hidden = !list.length; if (!list.length) return;
+    setHTML('cuts', '<h2>Where the message is in the recording.</h2><p>Times in the HyperDeck file, counted from its start. The message begins within a minute of the first one and ends just before the second.</p><div class="cuts">' + list.slice(0, 4).map(function (q) {
+      var h = q[0], c = q[1], day = new Date(h.date + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long' }), txt = (c.name || day + ' ' + clock(q[2].start)) + ': ' + hms(c.from) + ' to ' + hms(c.to);
+      return '<div class="cut"><b>' + esc(day + ', ' + clock(q[2].start)) + '</b><div class="tc"><span>' + hms(c.from) + '</span><i></i><span>' + hms(c.to) + '</span></div><p>' + esc(c.name ? c.name + ', in ' + (c.folder || 'SOURCE') : 'This recording isn’t on the Mac Mini.') + (c.cut ? ' The HyperDeck stopped before the message ended.' : '') + '</p><button type="button" data-t="' + esc(txt) + '">Copy</button></div>'; }).join('') + '</div>');
+  }
+  $('cuts').addEventListener('click', function (ev) { var b = ev.target.closest('button'); if (!b || !navigator.clipboard) return; navigator.clipboard.writeText(b.getAttribute('data-t')).then(function () { b.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy'; }, 1800); }).catch(function () {}); });
+
   // ---- Reports, over time: is each service growing, and does anything keep going wrong?
   function renderTrends() {
     var normal = HISTLIST.filter(function (h) { var k = histKey(h); return k && h.peakViewers && !(SCHED.extra || []).some(function (x) { return x.date === h.date && x.key === k; }) && !(h.key && !/^(sun9|sun1045|sun1230|wed)$/.test(h.key)); });
@@ -2446,7 +2475,7 @@
 
   // Reports: the newest service that has a saved record, drawn the same way, finished.
   function renderReport() {
-    var box = $('rep'); if (!box) return;
+    var box = $('rep'); if (!box) return; renderCuts();
     var pick = null; HISTLIST.slice(0, 8).some(function (x) { var L = LOGS[x.date + '_' + histKey(x)]; if (L && L.rows && L.rows.length) { pick = [x, L]; return true; } return false; });
     if (!pick) { box.hidden = true; $('rep-title').hidden = false; $('rep-room').hidden = false; renderSky(); return; }
     var h = pick[0], L = pick[1], A = L.from - 360, B = L.to + 720, day0 = L.from - (L.start - 10) * 60, narrow = ($('v-history').clientWidth || 900) < 620;
