@@ -239,4 +239,13 @@ let fails = 0; const ok = (name, cond, extra) => { if (!cond) fails++; console.l
   for (const [m, a] of [['09:20', true], ['09:21', false], ['09:22', false], ['09:23', true], ['09:24', true]]) { rows.push(mk(`2026-12-13T${m}:04-07:00`, a)); at(`2026-12-13T${m}:10-07:00`); await run(env, `2026-12-13T${m}:00-07:00`); }
   const f = await (await W.fetch(new Request('https://w.example/feed'), env, { waitUntil() {} })).json();
   ok('feed: still on the backup since the first drop', f.state === 'backup' && f.since === T('2026-12-13T09:21:04-07:00') / 1000, f); }
+// The message marks: only for the service that is on, start then end, undo, and shown by /log.
+{ const env = mkEnv(), post = async b => (await W.fetch(new Request('https://w.example/mark', { method: 'POST', body: JSON.stringify(b) }), env, { waitUntil() {} })).json(), D = '2026-12-13';
+  world = { topics: { status: [], alerts: [] }, channels: [], upcoming: [] }; at(D + 'T09:22:00-07:00'); await run(env, D + 'T09:22:00-07:00');
+  ok('mark: not for a service that is not on', !(await post({ date: D, key: 'sun1230', kind: 'start' })).ok && !(await post({ date: '2026-12-06', key: 'sun9', kind: 'start' })).ok);
+  ok('mark: no end before a start', !(await post({ date: D, key: 'sun9', kind: 'end' })).ok);
+  await post({ date: D, key: 'sun9', kind: 'start' }); at(D + 'T10:01:00-07:00'); const e = await post({ date: D, key: 'sun9', kind: 'end' });
+  ok('mark: start and end', JSON.stringify(e.message) === '[562,601]', e);
+  const g = await (await W.fetch(new Request('https://w.example/log?date=' + D + '&key=sun9'), env, { waitUntil() {} })).json(); ok('mark: in the service record', JSON.stringify(g.message) === '[562,601]', g);
+  ok('mark: undo', JSON.stringify((await post({ date: D, key: 'sun9', kind: 'undo' })).message) === '[562]'); }
 Date.now = RD; console.log(fails ? fails + ' FAILED' : 'all passed'); process.exit(fails ? 1 : 0);

@@ -2049,16 +2049,27 @@ export default {
       try { const j = await ytGet(env, 'channels?part=snippet&id=' + YT_CHANNEL); return Response.json({ configured: true, ok: true, channel: j.items && j.items[0] && j.items[0].snippet.title }); }
       catch (e) { return Response.json({ configured: true, ok: false, error: String(e.message || e) }); }
     }
-    const json = (o, age) => new Response(JSON.stringify(o), { headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json', 'cache-control': 'public, max-age=' + (age || 30) } });
+    const json = (o, age) => new Response(JSON.stringify(o), { headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json', 'cache-control': 'public, max-age=' + (age === undefined ? 30 : age) } });
     if (path === '/feed') return json(await feedInfo(env));
     // The service record for one service (date=YYYY-MM-DD, key=sun9...). While a service is on, only the viewer samples so far.
     if (path === '/log') {
       const q = new URL(req.url).searchParams, date = q.get('date') || '', key = q.get('key') || '';
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^[a-z0-9]{1,16}$/i.test(key)) return json({ ok: false, error: 'date and key are required' });
-      const log = await env.STATE.get('log_' + date + '_' + key);
-      if (log) return json(Object.assign({ ok: true }, JSON.parse(log)), 300);
+      const log = await env.STATE.get('log_' + date + '_' + key), message = JSON.parse(await env.STATE.get('mark_' + date + '_' + key) || '[]');
+      if (log) return json(Object.assign({ ok: true, message }, JSON.parse(log)), 300);
       const cur = JSON.parse(await env.STATE.get('svc_' + date + '_' + key) || '{}');
-      return json({ ok: true, pending: true, date, key, viewers: cur.v || [], dests: cur.d || [], destsTo: cur.dt || null }, 60);
+      return json({ ok: true, pending: true, date, key, viewers: cur.v || [], dests: cur.d || [], destsTo: cur.dt || null, message }, 60);
+    }
+    // When the message started and ended, tapped by someone in the room: [minute, minute]. Only while that service is on
+    // (from 10 minutes before it to 45 after), so nobody can change an older service's times.
+    if (path === '/mark' && req.method === 'POST') {
+      const b = await req.json().catch(() => ({})), ts = Date.now(), now = denverClock(ts), date = denverDate(ts);
+      const svc = SERVICES.find(x => x.key === b.key && x.day === now.day && applies(x, ts) && now.min >= x.start - 10 && now.min <= x.end + 45);
+      if (!svc || b.date !== date || !['start', 'end', 'undo'].includes(b.kind)) return json({ ok: false, error: 'that service is not on now' }, 0);
+      const key = 'mark_' + date + '_' + svc.key, m = JSON.parse(await env.STATE.get(key) || '[]'), at = Math.floor((ts / 1000 % 60) / 6) / 10 + now.min;
+      if (b.kind === 'start') { m[0] = at; m.length = 1; } else if (b.kind === 'end') { if (m[0] == null) return json({ ok: false, error: 'no start yet' }, 0); m[1] = at; } else m.pop();
+      await env.STATE.put(key, JSON.stringify(m), { expirationTtl: 400 * 86400 });
+      return json({ ok: true, message: m }, 0);
     }
     if (path === '/chat') return chatRoute(req, env, ctx);
     if (path === '/files') return filesRoute(req, env);

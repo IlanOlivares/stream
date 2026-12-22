@@ -489,6 +489,75 @@
     .er3 { grid-template-columns: minmax(0, 1fr) 90px; row-gap: 4px; } .er3 span { grid-column: 1 / -1; }
   }
   .loading .score, .loading .kick, .loading .sub3, .loading .foot3, .loading .needs { visibility: hidden; }
+  /* ===== The range, Dec 22 2026. The skyline is the last services: every peak is one service's audience, newest in front.
+     The sky follows the clock in El Paso; during a service the sun crosses it as the service goes. The front ridge is the
+     page's own colour, so the page rises out of the picture. Below it, blocks instead of lines and dividers. ===== */
+  #sky { position: absolute; top: 0; left: 0; right: 0; height: var(--sky, 520px); overflow: hidden; z-index: 0; background: var(--bg); transition: height .45s cubic-bezier(.2, .75, .25, 1); }
+  #sky svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #sky .pk { cursor: pointer; } #sky .rg { transition: opacity .3s; }
+  .wrap { position: relative; z-index: 1; pointer-events: none; } .wrap > * { pointer-events: auto; }
+  .wrap .view, .wrap .now, .wrap .lead3 { pointer-events: none; } .wrap .view > *, .wrap .now > *, .wrap .lead3 > * { pointer-events: auto; }
+  .wrap .view > .now, .wrap .view > .lead3, .wrap .now > .lead3, #rep, #rep > .lead3 { pointer-events: none; }
+  .brand { color: #fff; } .nav .views { background: none; }
+  @media (min-width: 821px) {
+    .views button, .views.has-pill button { color: rgba(255, 255, 255, .82); } .views button[aria-selected="true"], .views.has-pill button[aria-selected="true"] { color: #101214; }
+    .views button[aria-selected="true"] { background: #fff; } .views.has-pill button[aria-selected="true"] { background: none; } .views .pill { background: #fff; }
+  }
+  .add { color: #fff; border-color: rgba(255, 255, 255, .38); } .add:hover { background: rgba(255, 255, 255, .14); }
+  .tally:not(.live):not(.stale):not(.replay) { background: rgba(255, 255, 255, .16); color: #fff; }
+  .tally:not(.live):not(.stale):not(.replay) i { background: rgba(255, 255, 255, .75); }
+  .lead3 { margin-top: 46px; }
+  .lead3 .say { color: #fff; font-size: clamp(38px, 5.6vw, 68px); line-height: 1; letter-spacing: -.04em; max-width: 860px; }
+  .lead3 .kick, .lead3 .kick.live, .lead3 .kick.warn, .lead3 .kick.bad { color: rgba(255, 255, 255, .86); font-size: 16px; }
+  .lead3 .sub3 { color: rgba(255, 255, 255, .92); font-size: 19px; max-width: 620px; }
+  .lead3 .needs { border: 0; gap: 8px; margin-top: 24px; max-width: 620px; }
+  .lead3 .needs li, .lead3 .needs li.info { border: 0; border-radius: 14px; padding: 14px 16px; background: rgba(9, 14, 34, .74); color: #fff; box-shadow: inset 5px 0 0 #F2A93B; padding-left: 22px; }
+  .lead3 .needs li.info { box-shadow: none; padding-left: 16px; } .lead3 .needs li.crit { box-shadow: inset 5px 0 0 #FF5A52; }
+  .lead3 .copy3, .mark3 button { background: #fff; color: #101214; }
+  .mark3 { margin-top: 22px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; color: #fff; font-size: 16px; } .mark3[hidden] { display: none; }
+  .mark3 button { padding: 12px 20px; min-height: 44px; border: 0; border-radius: 999px; font: 600 15px var(--font); cursor: pointer; } .mark3 button.un { background: none; color: #fff; text-decoration: underline; text-underline-offset: 3px; padding: 12px 4px; }
+  .lead3 .pv { border-radius: 18px; } .lead3 .pv .hl, .lead3 .pv .hl b { color: #fff; } .lead3 .pv .hl i.good { background: #5FE3A6; } .lead3 .pv .seg { background: rgba(9, 14, 34, .6); } .lead3 .pv .seg button { color: #fff; } .lead3 .pv .seg button[aria-pressed="true"] { background: #fff; color: #101214; }
+  .skyroom { height: 190px; position: relative; pointer-events: none !important; }
+  .skycap { position: absolute; right: 0; bottom: -24px; margin: 0; font-size: 13px; color: var(--ink-2); }
+  .loading .lead3 .say { background: rgba(255, 255, 255, .14); } .loading .skycap { visibility: hidden; }
+  .sc-pop.pkp b { color: var(--ink); }
+  /* The score as blocks */
+  .score { margin-top: 44px; }
+  .sc-g { border: 0; height: 30px; margin-top: 8px; font-weight: 600; } .sc-ov b { display: none; }
+  .sc-ln { height: 34px; } .sc-t { height: 24px; } .sc-t i { border-radius: 7px; } .sc-t i.p { opacity: .16; }
+  .sc-t i.sb { top: 8px; bottom: 8px; border-radius: 4px; } .sc-t i.q { top: 9px; bottom: 9px; } .sc-t i.dt { top: 7px; height: 10px; bottom: auto; }
+  .sc-t i.mk::after { display: none; } .sc-t i.ms { background: #4A5BD4; } .sc-t .cap { top: 3px; }
+  .sc-w { height: 104px; } .sc-w svg { height: 92px; } .sc-w path.f { fill-opacity: .22; } .sc-w path.s { stroke-width: 2.5; }
+  .foot3 { border: 0; padding-top: 0; margin-top: 24px; } .files3 { border: 0; } .card { border: 0; }
+  /* The days ahead */
+  .days { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; }
+  .days li { background: var(--soft); border-radius: 22px; padding: 22px 24px; display: flex; flex-direction: column; min-height: 206px; box-sizing: border-box; }
+  .days .n { font-weight: 600; font-size: 64px; line-height: .95; letter-spacing: -.05em; font-variant-numeric: tabular-nums; } .days .wd { font-weight: 600; font-size: 16px; margin-bottom: 8px; }
+  .days .ti { font-weight: 600; font-size: 18px; line-height: 1.2; margin: 14px 0 2px; } .days .tm { color: var(--ink-2); font-size: 15px; }
+  .days em { font-style: normal; font-size: 14.5px; font-weight: 600; margin-top: auto; padding-top: 14px; color: var(--ink-2); } .days em.g { color: var(--mint-ink); } .days em.w { color: var(--sun-ink); margin-bottom: 0; font-size: 14.5px; }
+  /* Reports: over time */
+  .tr3 { margin-top: 64px; } .tr3 h2, #v-history .two h2 { font-size: 28px; font-weight: 600; letter-spacing: -.03em; line-height: 1.1; margin: 0 0 6px; text-wrap: balance; } .tr3 > p { margin: 0 0 22px; color: var(--ink-2); max-width: 640px; }
+  .slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
+  .slot { background: var(--soft); border-radius: 22px; padding: 20px 22px 18px; } .slot b { font-weight: 600; font-size: 16px; display: block; } .slot .big { font-size: 44px; font-weight: 600; letter-spacing: -.04em; line-height: 1; margin: 10px 0 4px; font-variant-numeric: tabular-nums; } .slot p { margin: 0; font-size: 14.5px; color: var(--ink-2); }
+  .slot .bars { display: flex; align-items: flex-end; gap: 5px; height: 76px; margin-top: 18px; } .slot .bars i { flex: 1; max-width: 56px; background: var(--mint); border-radius: 6px 6px 3px 3px; min-height: 4px; opacity: .32; } .slot .bars i:last-child { opacity: 1; }
+  .gear { display: grid; gap: 12px; } .gear div { display: grid; grid-template-columns: 200px minmax(0, 1fr) 150px; gap: 20px; align-items: center; } .gear b { font-weight: 600; } .gear span { display: flex; gap: 4px; } .gear i { flex: 1; height: 24px; border-radius: 5px; background: var(--mint); } .gear i.a { background: var(--sun); } .gear i.x { background: var(--rose); } .gear i.n { background: var(--line-2); } .gear em { font-style: normal; font-size: 14.5px; color: var(--ink-2); text-align: right; }
+  #v-history .two { margin-top: 64px; } ul.hist3 { border: 0; } ul.hist3 .er3 { border: 0; padding: 7px 0; } ul.hist3 .sc-t { height: 18px; } .feed li { border: 0; padding: 7px 0; }
+  .lrow { border: 0; padding: 9px 0; }
+  #rep-title { color: #fff; font-size: clamp(38px, 5.6vw, 68px); letter-spacing: -.04em; font-weight: 600; line-height: 1; margin: 46px 0 0; }
+  @media (prefers-reduced-motion: no-preference) {
+    .intro #sky .rg { animation: ridge 1.1s cubic-bezier(.16, .8, .24, 1) backwards; } .intro #sky .r1 { animation-delay: .08s; } .intro #sky .r2 { animation-delay: .16s; }
+    @keyframes ridge { from { transform: translateY(150px); } }
+  }
+  @media (max-width: 820px) {
+    .lead3 .say { font-size: 40px; } .lead3 .sub3 { font-size: 17px; } .lead3-t { margin-top: 22px; } .rep-head .lead3-t { margin-top: 0; } .lead3.rep-head { margin-top: 26px; } #rep-title { margin-top: 26px; font-size: 40px; }
+    .skyroom { order: 1; height: 130px; } .skycap { left: 0; right: 0; bottom: -22px; font-size: 12.5px; } .pv { order: 2; margin-top: 40px; } .score { order: 3; } .foot3 { order: 4; }
+    .lead3 .pv .hl, .lead3 .pv .hl b { color: var(--ink); } .lead3 .pv .seg { background: var(--soft); } .lead3 .pv .seg button { color: var(--ink-2); } .lead3 .pv .seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+    .days { grid-template-columns: 1fr; gap: 10px; } .days li { display: grid; grid-template-columns: 74px minmax(0, 1fr); column-gap: 14px; min-height: 0; padding: 16px 18px; border-radius: 18px; } .days .n { font-size: 46px; grid-row: 1 / span 4; } .days .wd { grid-column: 2; grid-row: 1; margin: 0; } .days .ti, .days .tm, .days em { grid-column: 2; margin: 0; padding: 0; } .days .ti { font-size: 16.5px; } .days em { margin-top: 5px; }
+    .sc-w { height: 84px; } .sc-w svg { height: 72px; }
+    .gear div { grid-template-columns: minmax(0, 1fr) auto; row-gap: 5px; } .gear span { grid-column: 1 / -1; grid-row: 2; gap: 3px; }
+    .slots { grid-template-columns: 1fr 1fr; gap: 10px; } .slot { padding: 16px 16px 14px; border-radius: 18px; } .slot b { font-size: 14.5px; } .slot .big { font-size: 36px; } .slot .bars { height: 56px; gap: 4px; margin-top: 12px; } .slot p { font-size: 13.5px; }
+    .tr3, #v-history .two { margin-top: 48px; } .tr3 h2, #v-history .two h2 { font-size: 24px; }
+  }
 </style>
 <script>
   // Arriving through a page-to-page transition (dashboard and report, newer browsers): the header holds still, so skip its fade-in.
@@ -496,6 +565,7 @@
 </script>
 </head>
 <body class="loading">
+<div id="sky" aria-hidden="true"></div>
 <div class="wrap">
   <header class="nav">
     <div class="brand">Abundant Stream</div>
@@ -521,6 +591,7 @@
           <p class="sub3" id="sub3"></p>
           <ul class="needs" id="needs" aria-label="Needs you"></ul>
           <button type="button" class="copy3" id="copy3" hidden>Copy a message for the video room</button>
+          <div class="mark3" id="mark3" hidden></div>
         </div>
         <figure class="pv" id="s-watch" aria-label="Preview" hidden>
           <div class="player" id="player"><div class="empty" id="player-empty">The preview appears while the stream is live on YouTube.</div></div>
@@ -537,6 +608,7 @@
           </figcaption>
         </figure>
       </div>
+      <div class="skyroom"><p class="skycap" id="skycap"></p></div>
       <div class="score" id="score"></div>
       <div class="foot3" id="foot3"></div>
       <section class="files3" id="s-files" aria-labelledby="h-files" hidden>
@@ -557,7 +629,9 @@
   <!-- History -->
   <main id="v-history" class="view" hidden>
     <div id="rep" hidden></div>
-    <h2 class="big" id="rep-title">Reports</h2>
+    <h2 class="big" id="rep-title">Reports</h2><div class="skyroom" id="rep-room"></div>
+    <section class="tr3" id="trend" hidden></section>
+    <section class="tr3" id="gear" hidden></section>
     <div class="two">
       <section class="card" aria-labelledby="h-hist"><h2 id="h-hist">Recent services</h2>
         <ul class="hist3" id="hist-list"><li class="empty">The first entry appears after the next service.</li></ul>
@@ -570,6 +644,7 @@
   <!-- Tools -->
   <main id="v-tools" class="view" hidden>
     <div class="lead3 rep-head"><div class="lead3-t"><p class="kick" id="tl-kick">The last 12 hours</p><h1 class="say" id="tl-say">Checking in…</h1><p class="sub3" id="tl-sub"></p></div></div>
+    <div class="skyroom"></div>
     <div class="score" id="tl-score"></div>
         <section class="card" id="s-rate" aria-labelledby="h-rate"><h2 id="h-rate">Upload Rate <span class="note" id="br-note" style="font-weight:400">Last 2½ hours</span></h2>
           <div class="chart" id="br-chart"><div class="empty">Appears during services, one point a minute.</div></div>
@@ -1203,7 +1278,7 @@
   function loadSchedule() {
     fetch('schedule.json', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (AbundantSchedule.valid(j)) SCHED = j;
-    }).catch(function () {}).finally(function () { buildServices(); tick(); renderPrep(); renderLinks(); ready('schedule'); });
+    }).catch(function () {}).finally(function () { buildServices(); tick(); renderPrep(); renderLinks(); renderTrends(); ready('schedule'); });
   }
   function loadPrep() {
     // The worker's /prep adds the church's form submissions to prep.json; fall back to the file if it's unreachable.
@@ -1301,7 +1376,7 @@
     document.body.classList.toggle('mode-live', m === 'live'); document.body.classList.toggle('mode-setup', m === 'setup');
     if (near) loadSetup();
   }
-  function tick() { renderStatus(); markFeeding(); renderEquipment(); renderHero(); renderRun(); renderVerdict(); applyMode(); renderNow(); renderMap(); renderScore(); renderTools(); }
+  function tick() { renderStatus(); markFeeding(); renderEquipment(); renderHero(); renderRun(); renderVerdict(); applyMode(); renderNow(); renderMap(); renderScore(); renderTools(); renderSky(); }
 
   // Ring the feed Restream is actually using (worker's feed detection).
   function markFeeding() {
@@ -1371,7 +1446,7 @@
     text('theme-txt', mode);
     $('theme-btn').setAttribute('aria-label', 'Color theme: ' + (mode === 'auto' ? 'follows this device' : mode) + '. Switch to ' + (next === 'auto' ? 'follow this device' : next));
     var dark = mode === 'dark' || (mode === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
-    $('theme-color').setAttribute('content', dark ? '#0E1012' : '#ffffff');
+    renderSky();
     // The form lives on the worker's site, so it's told the theme in its link.
     var fl = formHref();
     if ($('form-link')) $('form-link').href = fl;
@@ -1511,7 +1586,7 @@
   }
   // Recent services (written by the worker after each service)
   function renderHistory(list) {
-    HISTLIST = list || []; HISTLIST.slice(0, 8).forEach(function (h) { loadLog(h.date, histKey(h)); }); renderReport(); renderScore();
+    HISTLIST = list || []; HISTLIST.slice(0, 8).forEach(function (h) { loadLog(h.date, histKey(h)); }); renderReport(); renderScore(); renderTrends(); renderSky();
     renderHistCards(list);
     var tb = $('hist'); if (!list || !list.length) return; tb.replaceChildren();
     list.slice(0, 8).forEach(function (h) {
@@ -1585,6 +1660,7 @@
       if (curView === 'now') { renderMap(); renderScore(); }
       if (curView === 'history') renderReport();
       if (curView === 'tools') renderTools();
+      renderSky();
       window.scrollTo(0, 0);
     }
     clearTimeout(swapTimer);
@@ -2032,7 +2108,7 @@
   function loadLog(date, key, force) {
     var id = date + '_' + key; if (!key || (logAsked[id] && !force)) return; logAsked[id] = Date.now();
     fetch(WORKER + '/log?date=' + date + String.fromCharCode(38) + 'key=' + key, { cache: 'no-store' }).then(function (r) { return r.json(); })
-      .then(function (j) { if (j && j.ok) { LOGS[id] = j; renderScore(); renderReport(); } }).catch(function () {});
+      .then(function (j) { if (j && j.ok) { if (MARKED[id] && Date.now() - MARKED[id][0] < 120000) j.message = MARKED[id][1]; LOGS[id] = j; renderScore(); renderReport(); } }).catch(function () {});
   }
   function plural(nn, w) { return nn + ' ' + w + (nn === 1 ? '' : 's'); }
   function renderLead(o) {
@@ -2078,6 +2154,7 @@
     if (need) cb.setAttribute('data-msg', 'From the stream dashboard at ' + clock(Math.floor(m)) + ': ' + room.map(function (x) { return x.head + '. ' + x.line; }).join(' '));
     if ($('say').innerHTML !== html) setHTML('say', html);
     text('sub3', sub);
+    renderMark(o);
   }
 
   function spct(a, b, A, B) { var x = Math.max(0, Math.min(100, (a - A) / (B - A) * 100)), y = Math.max(0, Math.min(100, (b - A) / (B - A) * 100)); return [x, Math.max(0, y - x)]; }
@@ -2147,7 +2224,7 @@
     if (svc) {
       var on = live && !stale, eu = extendedUntil(), endMin = eu && live ? (eu - day0) / 60 : svc.end;
       var go = day0 + (svc.start - 10) * 60, endT = day0 + endMin * 60, A = Math.min(go - 6 * 60, nowT - 4 * 60), B = endT + 12 * 60;
-      var hs = hist.filter(function (h) { return h.t >= A - 600 && h.t <= B; });
+      var hs = hist.filter(function (h) { return h.t >= (nowT < go ? go - 120 : A - 600) && h.t <= B; }); // before going live, an earlier service's tail isn't this one's
       var fresh = lastStatusTime && nowT - lastStatusTime <= 200;
       var lane = function (flag, c) {
         var r = runsOf(hs, flag), h = '';
@@ -2171,6 +2248,8 @@
         inner += laneH(narrow ? 'Backup' : 'OBS backup', trk(lo.h + (lo.open || pre ? plan(go, 'sb') : '') + bm[0] + dotAt(lastStatus && lastStatus.obs_conn === 'good')),
           bm[2] !== null ? (narrow ? 'Carrying' : 'Since ' + fmtTs(bm[2])) : bm[1] ? (narrow ? bm[1] + ' min' : 'Carried ' + bm[1] + ' min') : oC === 'bad' ? (stateOf('t-obs') === 'Off' ? (narrow ? 'Off' : 'Not sending') : narrow ? 'Away' : stateOf('t-obs')) : quiet && lastStatus.obs_conn === 'good' ? (narrow ? 'Ready' : 'Standing by') : '',
           bm[2] !== null || oC === 'bad' ? 'w' : bm[1] ? 'w2' : '');
+        var ML = LOGS[today + '_' + svc.key], ms = ML && ML.message;
+        if (ms && ms[0] != null) inner += laneH('Message', trk(segH(day0 + ms[0] * 60, ms[1] != null ? day0 + ms[1] * 60 : nowT, A, B, 'ms')), ms[1] != null ? Math.round(ms[1] - ms[0]) + ' min' : narrow ? shortClock(ms[0]) : 'Since ' + shortClock(ms[0]), '');
         // Watching: the worker's 5-minute samples, plus this minute.
         var id = today + '_' + svc.key, en = yt && yt.live && yt.viewers != null ? yt.viewers : null, es = yt && yt.es && yt.es.live && yt.es.viewers != null ? yt.es.viewers : null;
         if (live && (!logAsked[id] || Date.now() - logAsked[id] > 5 * 60000)) loadLog(today, svc.key, true);
@@ -2234,15 +2313,14 @@
         var title = r.title && r.title !== 'Waiting for info' ? r.title : r.replay ? replayOf(r) : r.times ? r.times.join(', ').replace(/ (am|pm)/g, '') : '';
         var cap = !title || narrow ? '' : p < 58 ? '<span class="cap" style="left:' + (p1 + 1.2).toFixed(2) + '%">' + esc(title) + '</span>' : '<span class="cap" style="right:' + (100 - p + 1.2).toFixed(2) + '%">' + esc(title) + '</span>';
         var st = SM[r.status] || [r.status, ''];
-        wk.push([wd, r.times ? r.times.join(', ').replace(/ (am|pm)/g, '') : clock(r.start), r.times && title === r.times.join(', ').replace(/ (am|pm)/g, '') ? plural(r.times.length, 'service') : title, st, going]);
+        wk.push([wd.length === 3 ? new Date(r.date + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long' }) : wd, r.times ? r.times.join(', ').replace(/ (am|pm)/g, '') : clock(r.start), r.times && title === r.times.join(', ').replace(/ (am|pm)/g, '') ? plural(r.times.length, 'service') : title, st, going, +r.date.slice(8)]);
         rowsH += laneH(narrow ? wd.slice(0, 3) + (r.times ? ' ×' + r.times.length : ' ' + shortClock(r.start)) : wd + (r.times ? ', ' + plural(r.times.length, 'service') : ' ' + clock(r.start)), trk(segH(t0, t1, A2, B2, going ? 'wm' : 'p wm') + cap), narrow ? st[0].replace('Waiting on info', 'No info').replace('Sets up later', 'Later') : st[0], st[1]);
       });
-      html = scoreH(ticks, spct(nowT, 0, A2, B2)[0], 'Now', grpH('On air', true) + (rowsH || laneH('Nothing scheduled', trk(''), '')));
-      if (narrow) html = '<ul class="wk3">' + wk.map(function (w) { return '<li' + (w[4] ? ' class="on"' : '') + '><div><b>' + esc(w[0]) + '</b><span>' + esc(w[1]) + '</span></div><p>' + esc(w[2] || 'Title to come') + '</p><em class="' + w[3][1] + '">' + esc(w[3][0]) + '</em></li>'; }).join('') + '</ul>';
+      html = '<ul class="days">' + (wk.length ? wk.slice(0, 4).map(function (w) { return '<li><span class="wd">' + esc(w[0]) + '</span><span class="n">' + w[5] + '</span><span class="ti">' + esc(w[2] || 'Title to come') + '</span><span class="tm">' + esc(w[1]) + '</span><em class="' + w[3][1] + '">' + esc(w[3][0]) + '</em></li>'; }).join('') : '<li><span class="wd">Nothing scheduled this week</span></li>') + '</ul>';
       foot = '<p>Setup, sign-in checks and recording copies run on their own. You only hear about them if one doesn’t.</p>' + (lastStatusTime ? '<span>The church Mac checked in ' + ago(lastStatusTime) + '.</span>' : '');
     }
     setHTML('score', html); setHTML('foot3', foot);
-    if (!svc && narrow) { box.removeAttribute('role'); box.removeAttribute('aria-label'); }
+    if (!svc) { box.removeAttribute('role'); box.removeAttribute('aria-label'); }
     else { box.setAttribute('role', 'img'); box.setAttribute('aria-label', $('say').textContent + ' ' + $('sub3').textContent); }
   }
 
@@ -2281,11 +2359,92 @@
     text('tl-sub', quiet ? (lastStatusTime ? 'It last reported ' + ago(lastStatusTime) + '. Check that it’s awake and Companion is open.' : '') : (isNaN(cpu) || isNaN(mem) ? '' : 'OBS is using ' + Math.round(cpu) + '% of the processor and ' + (mem >= 1024 ? (mem / 1024).toFixed(1) + ' GB' : Math.round(mem) + ' MB') + ' of memory.') + (isNaN(disk) ? '' : ' The church Mac has ' + Math.round(disk / 1024) + ' GB free.'));
   }
 
+  // ---- The message: someone taps when it starts and when it ends (POST /mark), for the timeline and for finding the cut.
+  function renderMark(o) {
+    var el = $('mark3'), id = denverDateStr(0) + '_' + (o.svc ? o.svc.key : ''), L = LOGS && LOGS[id], ms = (L && L.message) || [];
+    var show = !!o.svc && !o.svc.replay && live && !stale && o.m >= o.svc.start - 5;
+    el.hidden = !show; if (!show) return;
+    el.setAttribute('data-id', id);
+    setHTML('mark3', ms[0] == null ? '<button type="button" data-k="start">The message is starting</button>'
+      : ms[1] == null ? '<button type="button" data-k="end">The message just ended</button><span>Started at ' + clock(Math.round(ms[0])) + '</span><button type="button" class="un" data-k="undo">Undo</button>'
+      : '<span>The message ran ' + plural(Math.round(ms[1] - ms[0]), 'minute') + ', from ' + shortClock(ms[0]) + ' to ' + shortClock(ms[1]) + '.</span><button type="button" class="un" data-k="undo">Undo</button>');
+  }
+  $('mark3').addEventListener('click', function (ev) {
+    var b = ev.target.closest('button'); if (!b) return;
+    var id = $('mark3').getAttribute('data-id').split('_'), all = $('mark3').querySelectorAll('button'); Array.prototype.forEach.call(all, function (x) { x.disabled = true; });
+    fetch(WORKER + '/mark', { method: 'POST', body: JSON.stringify({ date: id[0], key: id[1], kind: b.getAttribute('data-k') }) }).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j.ok) throw 0; var k = id.join('_'); LOGS[k] = LOGS[k] || { ok: true, pending: true, viewers: [], dests: [] }; LOGS[k].message = j.message; MARKED[k] = [Date.now(), j.message]; $('mark3').innerHTML = ''; tick();
+    }).catch(function () { b.disabled = false; b.textContent = 'That didn’t save. Try again'; });
+  });
+  var MARKED = {}; // a mark made here wins over a slightly older copy from the worker for two minutes
+
+  // ---- The sky and the range.
+  function mix(a, b, t) { var p = function (h, i) { return parseInt(h.substr(1 + i * 2, 2), 16); }, o = '#'; for (var i = 0; i < 3; i++) o += ('0' + Math.round(p(a, i) + (p(b, i) - p(a, i)) * t).toString(16)).slice(-2); return o; }
+  // [minute of the day, top, middle, horizon]; white text sits on the top and middle.
+  var SKIES = [[0, '#080E26', '#142050', '#2F3F7A'], [330, '#0B1433', '#25306A', '#6C5A93'], [400, '#1C2A60', '#6A4676', '#F09A6A'], [470, '#1D4A86', '#2F689F', '#F6CF9C'], [600, '#174E8E', '#2A6BA6', '#A9D3E6'], [930, '#184B88', '#2E689F', '#BFD9DF'], [1010, '#27336F', '#7A4470', '#F7A15C'], [1065, '#1A2258', '#63376E', '#EC7659'], [1125, '#0E1740', '#2C2C66', '#8E5488'], [1200, '#080E26', '#142050', '#35437F'], [1440, '#080E26', '#142050', '#2F3F7A']];
+  function skyAt(m) { for (var i = 1; i < SKIES.length; i++) if (m <= SKIES[i][0]) { var a = SKIES[i - 1], b = SKIES[i], t = (m - a[0]) / (b[0] - a[0]); return [mix(a[1], b[1], t), mix(a[2], b[2], t), mix(a[3], b[3], t)]; } return SKIES[0].slice(1); }
+  function rnd(seed) { var x = Math.sin(seed * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); }
+  // A ridge through the given summits [x, y]: rough like rock, but every summit stays exactly at its number.
+  function ridgePts(tops, W, base, seed) {
+    var P = [[-40, base]]; tops.forEach(function (t, i) { var n = tops[i + 1]; P.push(t); if (n) P.push([(t[0] + n[0]) / 2 + (rnd(seed + i) - .5) * (n[0] - t[0]) * .3, base - (base - Math.max(t[1], n[1])) * (.42 + rnd(seed + i + 40) * .2)]); }); P.push([W + 40, base]);
+    for (var k = 0; k < 4; k++) { var Q = []; P.forEach(function (p, i) { Q.push(p); var n = P[i + 1]; if (!n) return; var d = Math.hypot(n[0] - p[0], n[1] - p[1]), lo = Math.min(p[1], n[1]); Q.push([(p[0] + n[0]) / 2 + (rnd(seed + i * 3 + k * 91) - .5) * d * .12, Math.max(lo + 1, (p[1] + n[1]) / 2 + (rnd(seed + i * 7 + k * 57) - .5) * d * .24)]); }); P = Q; }
+    return P;
+  }
+  var skyKey = '';
+  function renderSky() {
+    var el = $('sky'), view = $('v-' + curView); if (!el || !view || !revealed) return;
+    var room = view.querySelector('#rep:not([hidden]) .skyroom, .now > .skyroom, .skyroom:not([hidden])'); if (!room) return;
+    var W = document.documentElement.clientWidth, H = Math.round(room.getBoundingClientRect().bottom + window.scrollY), n = nowDenver(), m = Math.floor(n.sec / 60), phone = W < 821;
+    var win = inServiceWindow(), on = live && !stale && win, today = denverDateStr(0), L = win ? LOGS[today + '_' + win.key] : null;
+    var peaks = HISTLIST.filter(function (h) { return h.peakViewers; }).slice(0, phone ? 15 : 24).reverse();
+    var bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(); if (bg.length === 4) bg = '#' + bg[1] + bg[1] + bg[2] + bg[2] + bg[3] + bg[3];
+    var key = [W, H, Math.floor(m / 2), on ? 1 : 0, bg, peaks.length, peaks.length ? peaks[peaks.length - 1].date + peaks[peaks.length - 1].key : ''].join(); if (key === skyKey) return; skyKey = key;
+    var c = skyAt(m), night = m < 380 || m > 1100, max = Math.max.apply(null, peaks.map(function (h) { return h.peakViewers; }).concat([1])), rh = room.offsetHeight, tall = rh * (phone ? .8 : .86);
+    var x = '<svg viewBox="0 0 ' + W + ' ' + H + '"><defs><linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + c[0] + '"/><stop offset="' + (1 - rh * 1.15 / H).toFixed(3) + '" stop-color="' + c[1] + '"/><stop offset="' + (1 - rh * .3 / H).toFixed(3) + '" stop-color="' + c[2] + '"/></linearGradient><radialGradient id="gl"><stop offset="0" stop-color="#FFE9C0" stop-opacity=".75"/><stop offset=".25" stop-color="#FFD59A" stop-opacity=".28"/><stop offset="1" stop-color="#FFD59A" stop-opacity="0"/></radialGradient></defs><rect width="' + W + '" height="' + H + '" fill="url(#sk)"/>';
+    if (night) for (var i = 0; i < (phone ? 40 : 110); i++) x += '<circle cx="' + (rnd(i) * W).toFixed(0) + '" cy="' + (rnd(i + 300) * (H - rh * .9)).toFixed(0) + '" r="' + (.5 + rnd(i + 600) * .9).toFixed(1) + '" fill="#fff" opacity="' + (.25 + rnd(i + 900) * .5).toFixed(2) + '"/>';
+    // During a service the sun (the moon after dark) crosses the range from the start to the end.
+    if (on) { var f = Math.max(0, Math.min(1, (m - (win.start - 10)) / (win.end - win.start + 10))), sx = W * (.08 + f * .84), sy = H - rh * (.62 + Math.sin(f * Math.PI) * .34), R = phone ? 15 : 21; x += '<circle cx="' + sx.toFixed(0) + '" cy="' + sy.toFixed(0) + '" r="' + R * 7 + '" fill="url(#gl)"/><circle cx="' + sx.toFixed(0) + '" cy="' + sy.toFixed(0) + '" r="' + R + '" fill="' + (night ? '#F4EFE2' : '#FFE3A8') + '"/>'; }
+    var per = Math.ceil(peaks.length / 3) || 1, hits = '';
+    [0, 1, 2].forEach(function (k) {
+      var set = peaks.slice(k * per, (k + 1) * per); if (k === 2 && !set.length && peaks.length) set = peaks.slice(-1);
+      var base = H - [.34, .2, .1][k] * rh, sh = [.2, .75, .5][k], amp = tall * [.78, .82, .8][k];
+      var tops = set.map(function (h, i) { return [W * (i + sh) / Math.max(per, 1), base - h.peakViewers / max * amp]; });
+      var col = k === 2 ? bg : mix(mix(c[2], c[0], [.42, .78][k]), '#1A2142', .15), P = ridgePts(tops, W, base, 17 + k * 131);
+      x += '<path class="rg r' + k + '" fill="' + col + '" d="M-40 ' + (H + 200) + ' L' + P.map(function (p) { return p[0].toFixed(1) + ' ' + p[1].toFixed(1); }).join(' L') + ' L' + (W + 40) + ' ' + (H + 200) + ' Z"/>';
+      tops.forEach(function (t, i) { var h = set[i]; hits += '<circle class="pk" cx="' + t[0].toFixed(0) + '" cy="' + (t[1] + 14).toFixed(0) + '" r="24" fill="transparent" data-tip="' + esc(new Date(h.date + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' }) + '|' + String(h.label).replace(/^\w+ /, '') + ', ' + h.peakViewers.toLocaleString('en-US') + ' watching on YouTube at the peak') + '"/>'; });
+    });
+    el.style.setProperty('height', H + 'px'); el.innerHTML = x + hits + '</svg>';
+    $('theme-color').setAttribute('content', c[0]);
+    text('skycap', peaks.length ? 'Your last ' + peaks.length + ' services. Each peak is how many were watching.' : '');
+  }
+
+  // ---- Reports, over time: is each service growing, and does anything keep going wrong?
+  function renderTrends() {
+    var normal = HISTLIST.filter(function (h) { var k = histKey(h); return k && h.peakViewers && !(SCHED.extra || []).some(function (x) { return x.date === h.date && x.key === k; }) && !(h.key && !/^(sun9|sun1045|sun1230|wed)$/.test(h.key)); });
+    var S = [['sun9', 'Sunday 9:00'], ['sun1045', 'Sunday 10:45'], ['sun1230', 'Sunday 12:30'], ['wed', 'Wednesday 6:30']], up = [], down = [], usual = [], most = 0;
+    var tiles = S.map(function (q) {
+      var v = normal.filter(function (h) { return histKey(h) === q[0]; }).slice(0, 12).map(function (h) { return h.peakViewers; }).reverse(); if (v.length < 2) return '';
+      // Growth is only claimed with 8 or more of the same service: the middle of the newer half against the older half.
+      var mid = function (l) { var q = l.slice().sort(function (x, y) { return x - y; }), i = q.length >> 1; return q.length % 2 ? q[i] : Math.round((q[i - 1] + q[i]) / 2); }, half = v.length >> 1, mx = Math.max.apply(null, v), say = 'Usually about ' + mid(v).toLocaleString('en-US');
+      usual.push([mid(v), q[1]]); most = Math.max(most, v.length);
+      if (v.length >= 8) { var d = Math.round((mid(v.slice(-half)) / mid(v.slice(0, half)) - 1) * 100); if (d >= 8) { up.push(q[1]); say = 'Up ' + d + '% over ' + v.length + ' weeks'; } else if (d <= -8) { down.push(q[1]); say = 'Down ' + -d + '% over ' + v.length + ' weeks'; } else say = 'Steady over ' + v.length + ' weeks'; }
+      return '<div class="slot"><b>' + q[1] + '</b><div class="big">' + v[v.length - 1].toLocaleString('en-US') + '</div><p>' + say + '</p><div class="bars" role="img" aria-label="Peaks, oldest first: ' + v.join(', ') + '">' + v.map(function (n) { return '<i style="height:' + Math.round(n / mx * 100) + '%"></i>'; }).join('') + '</div></div>';
+    }).join('');
+    var j = function (l) { return l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1] : l[0]; }, ar = function (l) { return j(l) + (l.length > 1 ? ' are ' : ' is '); };
+    $('trend').hidden = !tiles;
+    if (tiles) setHTML('trend', '<h2>' + esc(up.length ? ar(up) + 'growing.' : down.length ? ar(down) + 'down.' : most >= 8 ? 'Your audience is holding steady.' : usual.sort(function (a, b) { return b[0] - a[0]; })[0][1] + ' draws the most people.') + '</h2><p>' + esc((up.length && down.length ? ar(down) + 'down. ' : '') + 'The latest peak on YouTube for each regular service. Special schedules are left out.' + (most < 8 ? ' It takes eight weeks to say whether one is growing, and there are ' + most + ' so far.' : '')) + '</p><div class="slots">' + tiles + '</div>');
+    var G = HISTLIST.slice(0, 24).reverse(); $('gear').hidden = !G.length; if (!G.length) return;
+    var R = [['Viewers had a picture', function (h) { return h.bothDownMin ? 'x' : ''; }], ['Stayed on the ATEM', function (h) { return h.backupMin || h.atemDownMin ? 'a' : ''; }], ['Started on time', function (h) { return h.onTime ? '' : 'a'; }], ['OBS recorded it all', function (h) { return h.recordingGapMin ? 'a' : ''; }], ['No alerts', function (h) { return h.alerts ? 'a' : ''; }]];
+    var worst = null, troubled = 0, rows = R.map(function (r) { var c = G.map(function (h) { return h.reports ? r[1](h) : 'n'; }), b = c.filter(function (x) { return x === 'a' || x === 'x'; }).length, ok = c.filter(function (x) { return x === ''; }).length; if (r[0] !== 'No alerts' && b && (!worst || b > worst[1])) worst = [r[0], b]; if (r[0] !== 'No alerts') troubled += b; return '<div><b>' + r[0] + '</b><span role="img" aria-label="' + ok + ' of ' + G.length + '">' + c.map(function (x) { return '<i' + (x ? ' class="' + x + '"' : '') + '></i>'; }).join('') + '</span><em>' + (ok === G.length ? 'Every time' : ok + ' of ' + G.length) + '</em></div>'; }).join('');
+    var W2 = { 'Viewers had a picture': 'Losing the picture', 'Stayed on the ATEM': 'The ATEM dropping out', 'Started on time': 'Starting late', 'OBS recorded it all': 'Gaps in the OBS recording' };
+    setHTML('gear', '<h2>' + esc(worst && worst[1] > 1 ? W2[worst[0]] + ' is what goes wrong most.' : troubled ? 'The equipment rarely lets you down.' : 'The equipment hasn’t let you down.') + '</h2><p>The last ' + G.length + ' services, oldest on the left. Amber or red marks the ones with trouble.</p><div class="gear">' + rows + '</div>');
+  }
+
   // Reports: the newest service that has a saved record, drawn the same way, finished.
   function renderReport() {
     var box = $('rep'); if (!box) return;
     var pick = null; HISTLIST.slice(0, 8).some(function (x) { var L = LOGS[x.date + '_' + histKey(x)]; if (L && L.rows && L.rows.length) { pick = [x, L]; return true; } return false; });
-    if (!pick) { box.hidden = true; $('rep-title').hidden = false; return; }
+    if (!pick) { box.hidden = true; $('rep-title').hidden = false; $('rep-room').hidden = false; renderSky(); return; }
     var h = pick[0], L = pick[1], A = L.from - 360, B = L.to + 720, day0 = L.from - (L.start - 10) * 60, narrow = ($('v-history').clientWidth || 900) < 620;
     var list = L.rows.map(function (r) { return { t: L.from + r[0] * 60, atemOn: r[1], obsOn: r[2], rec: r[3], hd: r[4], sp: r[5], mb: r[6] }; });
     var lane = function (flag, c) { var r = runsOf(list, flag), s = ''; r.runs.forEach(function (x) { s += segH(x[0], x[1], A, B, c); }); return s; };
@@ -2294,7 +2453,12 @@
     inner += laneH(narrow ? 'Backup' : 'OBS backup', trk(lane('obsOn', 'sb') + bm[0]), bm[1] ? (narrow ? bm[1] + ' min' : 'Carried ' + bm[1] + ' min') : '', bm[1] ? 'w2' : '');
     var up = list.filter(function (x) { return x.obsOn && x.mb; }).map(function (x) { return [x.t, x.mb]; });
     if (up.length > 1) { var avg = up.reduce(function (s, p) { return s + p[1]; }, 0) / up.length; inner += laneH('Upload rate', areaH(up, A, B, 'u'), avg.toFixed(1) + (narrow ? ' Mb' : ' Mbps average'), '', ' sc-w u'); }
-    var pts = (L.viewers || []).map(function (v) { return [day0 + v[0] * 60, v[1]]; });
+    var pts = (L.viewers || []).map(function (v) { return [day0 + v[0] * 60, v[1]]; }), ms = L.message, stay = '';
+    if (ms && ms[0] != null && ms[1] != null) {
+      var near2 = function (mn) { var q = null; pts.forEach(function (p) { var d = Math.abs(p[0] - day0 - mn * 60); if (d <= 420 && (!q || d < q[0])) q = [d, p[1]]; }); return q && q[1]; }, v0 = near2(ms[0]), v1 = near2(ms[1]);
+      inner += laneH('Message', trk(segH(day0 + ms[0] * 60, day0 + ms[1] * 60, A, B, 'ms')), Math.round(ms[1] - ms[0]) + ' min', '');
+      stay = ' The message ran ' + plural(Math.round(ms[1] - ms[0]), 'minute') + (v0 && v1 ? v1 === v0 ? ', and the audience held at ' + v0.toLocaleString('en-US') + ' all through it.' : v1 > v0 ? ', and the audience grew from ' + v0.toLocaleString('en-US') + ' to ' + v1.toLocaleString('en-US') + ' during it.' : ', and ' + v1.toLocaleString('en-US') + ' of the ' + v0.toLocaleString('en-US') + ' watching at the start were still there at the end.' : '.');
+    }
     if (pts.length > 1) { inner += grpH('Watching') + laneH('YouTube', areaH(pts, A, B), h.peakViewers ? h.peakViewers.toLocaleString('en-US') + (narrow ? '' : ' at the peak') : '', 'g', ' sc-w'); }
     var dn = {}; (L.dests || []).forEach(function (x) { x[1].forEach(function (nm) { dn[nm] = 1; }); });
     var reachR = Object.keys(dn).map(function (nm) { return laneH(nm, trk(destLane(L, nm, day0, A, B, L.to, L.from, true)[0]), ''); }).join('') + (list.some(function (x) { return x.sp; }) ? laneH('Spanish', trk(lane('sp')), '') : '');
@@ -2302,12 +2466,12 @@
     inner += grpH('Keeping') + laneH('HyperDeck', trk(lane('hd', 'ik')), '') + laneH(narrow ? 'OBS rec' : 'OBS recording', trk(lane('rec', 'ik')), h.recordingGapMin ? h.recordingGapMin + ' min missing' : '', h.recordingGapMin ? 'w2' : '');
     var date = new Date(h.date + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' });
     var say = !h.reports ? 'No reports arrived for this service.' : h.bothDownMin ? 'Viewers saw nothing for ' + plural(h.bothDownMin, 'minute') + '.' : (h.onTime ? 'A clean service' : 'It started late') + (bm[1] ? ', with ' + plural(bm[1], 'minute') + ' on the backup.' : '.');
-    var sub = (h.peakViewers ? h.peakViewers.toLocaleString('en-US') + ' people were watching on YouTube at the peak. ' : '') + (h.alerts ? plural(h.alerts, 'alert') + ' went to your phone.' : 'No alerts went to your phone.');
-    box.innerHTML = '<div class="lead3 rep-head"><div class="lead3-t"><p class="kick">' + esc(date + ', ' + clock(L.start)) + '</p><h1 class="say">' + esc(say) + '</h1><p class="sub3">' + esc(sub) + '</p></div></div>' +
+    var sub = (h.peakViewers ? h.peakViewers.toLocaleString('en-US') + ' people were watching on YouTube at the peak. ' : '') + (h.alerts ? plural(h.alerts, 'alert') + ' went to your phone.' : 'No alerts went to your phone.') + stay;
+    box.innerHTML = '<div class="lead3 rep-head"><div class="lead3-t"><p class="kick">' + esc(date + ', ' + clock(L.start)) + '</p><h1 class="say">' + esc(say) + '</h1><p class="sub3">' + esc(sub) + '</p></div></div><div class="skyroom"></div>' +
       '<div class="score" role="img" aria-label="' + esc(say) + '">' + scoreH(svcTicks(L.start, Math.round((L.to - day0) / 60), day0, A, B), null, '', inner, narrow ? 24 : 7) + '</div>';
-    box.hidden = false; $('rep-title').hidden = true;
+    box.hidden = false; $('rep-title').hidden = true; $('rep-room').hidden = true;
     box.querySelector('.score').insertAdjacentHTML('beforeend', '<div class="sc-ov scrub" hidden><em></em><span class="nowp"></span></div>');
-    REP = { A: A, B: B, list: list, feed: L.feed || [], pts: pts, day0: day0, say: say, sub: sub };
+    renderSky(); REP = { A: A, B: B, list: list, feed: L.feed || [], pts: pts, day0: day0, say: say, sub: sub };
   }
   // Pulling the line back: move across a report and the sentence rewrites itself for that minute.
   var REP = null;
@@ -2331,9 +2495,9 @@
     var old = $('sc-pop'); if (old) old.remove();
     var cb = ev.target.closest ? ev.target.closest('#copy3') : null;
     if (cb) { var done = function () { cb.textContent = 'Copied'; setTimeout(function () { cb.textContent = 'Copy a message for the video room'; }, 2000); }; try { navigator.clipboard.writeText(cb.getAttribute('data-msg') || '').then(done, function () {}); } catch (e) {} return; }
-    var mk = ev.target.closest ? ev.target.closest('.sc-t i[data-tip]') : null; if (!mk) return;
+    var mk = ev.target.closest ? ev.target.closest('.sc-t i[data-tip], #sky .pk') : null; if (!mk) return;
     var parts = mk.getAttribute('data-tip').split('|'), r = mk.getBoundingClientRect(), p = document.createElement('div');
-    p.id = 'sc-pop'; p.className = 'sc-pop'; p.setAttribute('role', 'status'); p.innerHTML = '<b>' + esc(parts[0]) + '</b>' + esc(parts[1] || '');
+    p.id = 'sc-pop'; p.className = 'sc-pop' + (mk.closest('#sky') ? ' pkp' : ''); p.setAttribute('role', 'status'); p.innerHTML = '<b>' + esc(parts[0]) + '</b>' + esc(parts[1] || '');
     document.body.appendChild(p);
     p.style.left = Math.max(12, Math.min(window.innerWidth - p.offsetWidth - 12, r.left + r.width / 2 - 28)) + 'px'; p.style.top = (r.bottom + window.scrollY + 14) + 'px';
   });
@@ -2341,7 +2505,7 @@
   var savedView = (location.hash || '').replace('#', ''); if (VIEWS.indexOf(savedView) < 0) { try { savedView = localStorage.getItem('view') || 'now'; } catch (e) { savedView = 'now'; } }
   showView(savedView, false);
   window.addEventListener('hashchange', function () { showView((location.hash || '#now').slice(1), false); });
-  var rzMap; window.addEventListener('resize', function () { clearTimeout(rzMap); rzMap = setTimeout(function () { renderMap(); renderScore(); renderReport(); renderTools(); }, 120); });
+  var rzMap; window.addEventListener('resize', function () { clearTimeout(rzMap); rzMap = setTimeout(function () { renderMap(); renderScore(); renderReport(); renderTools(); renderSky(); }, 120); });
   if (document.fonts) document.fonts.ready.then(renderMap);
   renderNow(); renderMap(); renderScore();
 })();

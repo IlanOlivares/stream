@@ -68,3 +68,9 @@ light or dark setting.
 - Destinations: every 5 minutes from 10 minutes before a service, the worker notes which channels Restream has turned on
   (`dests` in `/log`, saved with the service record). Solid = Restream had it on. It doesn't prove the picture arrived.
 - Tools draws the last 12 hours from the church Mac's reports. A gap means the Mac was quiet or that device wasn't answering.
+- The range (Dec 21): `renderSky()` draws the last services as mountains, each summit one service's YouTube peak, newest in
+  front, under a sky that follows Denver's clock. During a service the sun (moon after dark) crosses it from start to end.
+- The message: buttons on Now post to the worker's `/mark` (only while that service is on). `/log` returns `message:
+  [start, end]` in minutes of the day; the timeline and Reports draw it. A Companion button can post the same thing later.
+- Reports over time: `renderTrends()`. Growth is claimed only with 8 or more of the same regular service. Git tag
+  `before-range` is the look before this.
