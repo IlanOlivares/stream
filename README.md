@@ -51,5 +51,14 @@ light or dark setting.
 - Worker: after each service the minute-by-minute reports behind the summary are saved as a service record
   (`log_<date>_<key>` in KV, one write per service) and served at `GET /log?date=YYYY-MM-DD&key=sun9`. During a
   service the same address returns the 5-minute viewer samples so far. Reports draws the newest saved record.
-- Not built yet from the design canvas: the new two-step info form, the reworded phone messages, the video room wall
-  screen, the year page, the Monday note and the draggable report line.
+- `room.html` is the video room wall screen: one sentence, one line, three facts, sized in viewport units for a TV.
+  When something is wrong the sentence is the instruction ("Press record on the HyperDeck."). It reads the same status
+  topic as the dashboard and `/schedule/today`, reloads itself nightly and asks the browser to keep the screen awake.
+- `year.html` draws every service in `/history` as a line, one row per week. `note.html` writes last Sunday as three
+  sentences for staff (never names the speaker) with a Copy as text button; nothing is sent automatically.
+- On the dashboard: tapping an amber backup mark opens its account; during a service with a problem a button copies a
+  plain message for the video room; before a service a dot marks each device that has reported in; on Reports, moving
+  across the drawn service rewrites the sentence for that minute.
+- Worker: every phone message now carries its kind as the ntfy title (Needs you now, Heads up, Resolved, Ready, On air,
+  Service info, Report); message text is unchanged. The info form took the dashboard's look; its questions, fields and
+  submission are unchanged (it already reads uploaded notes and drafts the outline, title and description).

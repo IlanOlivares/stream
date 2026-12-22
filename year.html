@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The year · Abundant Stream</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400..700&display=swap">
+<style>
+  /* Every service on record as a line, one row per week. A mark is the only thing that breaks the pattern:
+     red at the start = started late, amber = time on the backup, a red outline = viewers saw nothing.
+     A thin grey line means nothing is on record for that slot. Drawn from the worker's /history. */
+  :root { --bg: #fff; --line: #E6E8EB; --line-2: #D5D9DF; --ink: #101214; --ink-2: #5C636E; --mint: #0A8754; --mint-ink: #086B43; --sun: #C77700; --rose: #C8312A; color-scheme: light; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #0E1012; --line: #24282D; --line-2: #3A3F46; --ink: #F2F3F5; --ink-2: #9AA1AC; --mint: #2DBE82; --mint-ink: #4FD19A; --sun: #E0A030; --rose: #FF6B5E; color-scheme: dark; } }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 "Instrument Sans", -apple-system, "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+  main { max-width: 1180px; margin: 0 auto; padding: 22px 28px 72px; }
+  a { color: var(--mint-ink); font-weight: 600; text-decoration: none; }
+  .brand { font-weight: 700; font-size: 19px; letter-spacing: -.02em; color: var(--ink); }
+  .kick { margin: 44px 0 0; font-size: 15px; font-weight: 600; color: var(--ink-2); }
+  h1 { margin: 10px 0 0; font-size: clamp(32px, 4.2vw, 46px); line-height: 1.06; letter-spacing: -.03em; font-weight: 600; max-width: 900px; }
+  .sub { margin: 14px 0 0; font-size: 18px; color: var(--ink-2); max-width: 760px; }
+  .grid { margin-top: 44px; }
+  .r { display: grid; grid-template-columns: 76px repeat(var(--n), minmax(0, 1fr)); column-gap: 20px; align-items: center; height: 14px; }
+  .r.h { height: auto; padding-bottom: 10px; margin-bottom: 8px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--ink-2); }
+  .r > span { font-size: 12.5px; color: var(--ink-2); white-space: nowrap; }
+  .t { position: relative; height: 6px; }
+  .t i { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: var(--mint); }
+  .t i.a { background: var(--sun); } .t i.l { background: var(--rose); } .t i.x { background: none; border: 1.5px solid var(--rose); box-sizing: border-box; }
+  .t i.n { top: 2.5px; bottom: 2.5px; background: var(--line); }
+  .note { margin: 16px 0 0 96px; font-size: 14px; color: var(--ink-2); }
+  h2 { margin: 56px 0 12px; padding-top: 30px; border-top: 1px solid var(--line); font-size: 15px; font-weight: 600; }
+  .list { column-count: 2; column-gap: 56px; border-top: 1px solid var(--line); }
+  .list div { display: flex; justify-content: space-between; gap: 16px; padding: 13px 0; border-bottom: 1px solid var(--line); break-inside: avoid; }
+  .list span { font-size: 14px; color: var(--ink-2); text-align: right; }
+  @media (max-width: 720px) { main { padding: 18px 16px 60px; } .r { grid-template-columns: 38px repeat(var(--n), minmax(0, 1fr)); column-gap: 8px; } .r.h { font-size: 11px; } .note { margin-left: 46px; } .list { column-count: 1; } }
+</style>
+</head>
+<body>
+<main>
+  <a class="brand" href="./">Abundant Stream</a>
+  <p class="kick" id="kick">Every service on record, week by week</p>
+  <h1 id="say">Loading the record…</h1>
+  <p class="sub" id="sub"></p>
+  <div class="grid" id="grid" role="img" aria-label="Every service on record as a line, one row per week."></div>
+  <p class="note" id="note" hidden>A thin grey line means nothing is on record for that slot.</p>
+  <div id="marked" hidden><h2 id="marked-h"></h2><div class="list" id="list"></div></div>
+</main>
+<script>
+(function () {
+  var WORKER = 'https://abundant-stream.proud-base-a9ba.workers.dev';
+  function esc(s) { return String(s).replace(/[\u0026<>"]/g, function (c) { return { '\u0026': '\u0026amp;', '<': '\u0026lt;', '>': '\u0026gt;', '"': '\u0026quot;' }[c]; }); }
+  function d(s) { return new Date(s + 'T12:00:00Z'); }
+  function fmt(s, o) { return d(s).toLocaleDateString('en-US', Object.assign({ timeZone: 'UTC' }, o)); }
+  function monday(s) { var x = d(s), wd = (x.getUTCDay() + 6) % 7; x.setUTCDate(x.getUTCDate() - wd); return x.toISOString().slice(0, 10); }
+  function mins(label) { var m = /(\d+):(\d+)/.exec(label || ''); if (!m) return 0; var h = +m[1]; if (/^Wed|^Sat/.test(label) || h < 8) h += 12; return h * 60 + +m[2]; }
+  function what(h) {
+    var n = []; if (!h.reports) n.push('No live reports arrived'); else if (!h.onTime) n.push('Started late');
+    if (h.bothDownMin) n.push('viewers saw nothing for ' + h.bothDownMin + ' min'); else if (h.backupMin || h.atemDownMin) n.push((h.backupMin || h.atemDownMin) + ' min on the backup');
+    if (h.recordingGapMin) n.push('OBS not recording for ' + h.recordingGapMin + ' min');
+    var s = n.join(', '); return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+  function line(h) {
+    if (!h) return '<div class="t"><i class="n" style="left:0;width:100%"></i></div>';
+    if (h.ok) return '<div class="t"><i style="left:0;width:100%"></i></div>';
+    if (h.bothDownMin) return '<div class="t"><i style="left:0;width:88%"></i><i class="x" style="left:90%;width:10%"></i></div>';
+    if (h.reports && !h.onTime) return '<div class="t"><i class="l" style="left:0;width:6%"></i><i style="left:8%;width:92%"></i></div>';
+    return '<div class="t"><i style="left:0;width:44%"></i><i class="a" style="left:46%;width:6%"></i><i style="left:54%;width:46%"></i></div>';
+  }
+  fetch(WORKER + '/history', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (list) {
+    list = (list || []).filter(function (h) { return h && h.date; }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : mins(a.label) - mins(b.label); });
+    if (!list.length) { document.getElementById('say').textContent = 'No services on record yet.'; return; }
+    var weeks = {}, maxSun = 1, other = false;
+    list.forEach(function (h) {
+      var w = monday(h.date), wd = d(h.date).getUTCDay(), o = weeks[w] || (weeks[w] = { wed: null, sat: null, sun: [], other: [] });
+      if (wd === 3 && !o.wed) o.wed = h; else if (wd === 6 && !o.sat) o.sat = h; else if (wd === 0) { o.sun.push(h); maxSun = Math.max(maxSun, o.sun.length); } else { o.other.push(h); other = true; }
+    });
+    var cols = ['Wed', 'Sat'].concat(Array.apply(null, Array(maxSun)).map(function (_, i) { return maxSun === 1 ? 'Sun' : 'Sun ' + (i + 1); })).concat(other ? ['Other days'] : []);
+    var grid = document.getElementById('grid'); grid.style.setProperty('--n', cols.length);
+    var html = '<div class="r h"><span></span>' + cols.map(function (c) { return '<span>' + c + '</span>'; }).join('') + '</div>', prev = '';
+    Object.keys(weeks).sort().forEach(function (w) {
+      var o = weeks[w], mo = fmt(w, { month: 'short' }), cells = line(o.wed) + line(o.sat);
+      for (var i = 0; i < maxSun; i++) cells += line(o.sun[i]);
+      if (other) cells += line(o.other[0]);
+      html += '<div class="r"><span>' + (mo !== prev ? mo : '') + '</span>' + cells + '</div>'; prev = mo;
+    });
+    grid.innerHTML = html; document.getElementById('note').hidden = false;
+    var bad = list.filter(function (h) { return !h.ok; }), n = list.length;
+    document.getElementById('kick').textContent = 'Every service on record since ' + fmt(list[0].date, { month: 'long', day: 'numeric', year: 'numeric' });
+    document.getElementById('say').textContent = n + ' services. ' + (n - bad.length) + ' ran without a mark.';
+    var dark = list.filter(function (h) { return h.bothDownMin; }).length;
+    document.getElementById('sub').textContent = bad.length ? (bad.length === 1 ? 'One had' : bad.length + ' had') + ' something worth noting. ' + (dark ? dark + ' went dark for viewers at some point.' : 'None of them went dark for viewers.') : 'Nothing worth noting in any of them.';
+    if (bad.length) {
+      document.getElementById('marked-h').textContent = bad.length === 1 ? 'The one with a mark' : 'The ' + bad.length + ' with a mark';
+      document.getElementById('list').innerHTML = bad.slice().reverse().map(function (h) { return '<div><b style="font-weight:600">' + esc(fmt(h.date, { month: 'short', day: 'numeric' }) + ', ' + h.label) + '</b><span>' + esc(what(h) || 'See the alerts') + '</span></div>'; }).join('');
+      document.getElementById('marked').hidden = false;
+    }
+  }).catch(function () { document.getElementById('say').textContent = 'Couldn’t load the record.'; document.getElementById('sub').textContent = 'Reload to try again.'; });
+})();
+</script>
+</body>
+</html>

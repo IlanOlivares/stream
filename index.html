@@ -436,6 +436,13 @@
   .sc-t i.q { top: 3px; bottom: 3px; border-radius: 0; background: repeating-linear-gradient(90deg, var(--ink-2) 0 5px, transparent 5px 10px); }
   .sc-t i.x { background: none; border: 2px solid var(--rose); min-width: 12px; }
   .sc-t i.mk { min-width: 10px; }
+  .sc-t i[data-tip] { cursor: pointer; } .sc-t i[data-tip]::before { content: ""; position: absolute; inset: -14px -8px; }
+  .sc-t i.dt { width: 10px !important; min-width: 0; margin-left: -5px; border-radius: 50%; }
+  .sc-pop { position: absolute; z-index: 300; max-width: 300px; padding: 14px 16px; border-radius: 14px; background: var(--bg); border: 1px solid var(--line); box-shadow: var(--shadow); font-size: 14.5px; line-height: 1.4; color: var(--ink); }
+  .sc-pop b { display: block; margin-bottom: 5px; font-weight: 600; color: var(--sun-ink); }
+  .sc-ov .nowp { position: absolute; top: -3px; transform: translateX(-50%); padding: 2px 9px; border-radius: 999px; background: var(--ink); color: var(--bg); font-weight: 600; font-size: 13px; white-space: nowrap; }
+  #rep .score { touch-action: pan-y; cursor: ew-resize; }
+  .copy3 { margin-top: 18px; padding: 12px 20px; min-height: 44px; border: 0; border-radius: 999px; background: var(--ink); color: var(--bg); font: 600 15px var(--font); cursor: pointer; }
   .sc-t i.mk::after { content: ""; position: absolute; left: 50%; top: -13px; width: 2px; height: 9px; margin-left: -1px; border-radius: 1px; background: var(--sun); }
   .sc-t .cap { position: absolute; top: -4px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
   .sc-t .cap.m { font-weight: 400; color: var(--ink-2); }
@@ -503,6 +510,7 @@
           <h1 class="say" id="say" aria-live="polite">Checking in…</h1>
           <p class="sub3" id="sub3"></p>
           <ul class="needs" id="needs" aria-label="Needs you"></ul>
+          <button type="button" class="copy3" id="copy3" hidden>Copy a message for the video room</button>
         </div>
         <figure class="pv" id="s-watch" aria-label="Preview" hidden>
           <div class="player" id="player"><div class="empty" id="player-empty">The preview appears while the stream is live on YouTube.</div></div>
@@ -1089,6 +1097,9 @@
     linkGroup(box, 'Team Tools', '', [
       { label: 'Service Info Form', href: formHref(), note: 'Send the week\'s series and outline' },
       { label: 'Viewer Report', href: 'report.html', note: 'Monthly, for leadership' },
+      { label: 'The Year on One Page', href: 'year.html', note: 'Every service on record as a line' },
+      { label: 'Monday Note', href: 'note.html', note: 'Last Sunday in three sentences, for staff' },
+      { label: 'Video Room Screen', href: 'room.html', note: 'Open full screen on the video room TV' },
       { label: 'Restream', href: cl['restream'], note: 'app.restream.io' }
     ]);
   }
@@ -1998,6 +2009,10 @@
         : 'The service info for ' + nx.s.label.replace(/ (\d)/, ' at $1') + ' hasn’t been sent yet.';
     }
     var k = $('kick'); if (k.textContent !== kick) k.textContent = kick; k.className = 'kick' + (kc ? ' ' + kc : '');
+    // During a service with something wrong: one tap copies a plain message for the people in the room.
+    var cb = $('copy3'), need = !!(o.lw || o.win) && (stale || problemsNow.length > 0);
+    cb.hidden = !need;
+    if (need) cb.setAttribute('data-msg', 'From the stream dashboard at ' + clock(Math.floor(m)) + ': ' + (stale ? 'the church Mac has stopped reporting. Is Companion still open and is the Mac awake?' : problemsNow.join(' ')));
     if ($('say').innerHTML !== html) setHTML('say', html);
     text('sub3', sub);
   }
@@ -2040,7 +2055,14 @@
   // The amber stretches on the backup lane, from the worker's feed log: [html, minutes carried, carrying-since or null]
   function backupMarks(ev, A, B, until) {
     var h = '', mins = 0, bk = null;
-    ev.forEach(function (e) { if (e.to === 'backup') bk = e.t; else if (bk !== null) { h += segH(bk, e.t, A, B, 'a mk'); mins += Math.max(1, Math.round((e.t - bk) / 60)); bk = null; } });
+    ev.forEach(function (e) {
+      if (e.to === 'backup') bk = e.t;
+      else if (bk !== null) {
+        var mm = Math.max(1, Math.round((e.t - bk) / 60));
+        h += segH(bk, e.t, A, B, 'a mk').replace('<i ', '<i data-tip="' + esc(fmtTs(bk) + ' to ' + fmtTs(e.t) + '|The ATEM stopped sending. Restream moved to the OBS backup, and back to the ATEM ' + plural(mm, 'minute') + ' later. Viewers kept watching throughout.') + '" ');
+        mins += mm; bk = null;
+      }
+    });
     if (bk !== null) h += segH(bk, until, A, B, 'a');
     return [h, mins, bk];
   }
@@ -2081,8 +2103,9 @@
         var ev = rs && rs.feed && rs.feed.log ? rs.feed.log.filter(function (e) { return e.date === today && e.key === svc.key; }) : [];
         var bm = backupMarks(ev, A, B, nowT), liveStart = Math.min(la.first || 1e12, lo.first || 1e12); if (liveStart > 9e11) liveStart = go;
         inner += grpH('Sending', true);
-        inner += laneH('ATEM', trk(la.h + (la.open || pre ? plan(go) : '')), aC === 'bad' ? (stateOf('t-atem') === 'Off' ? 'Not sending' : stateOf('t-atem')) : quiet && lastStatus.atem_conn === 'good' ? 'Connected' : '', aC === 'bad' ? 'w' : '');
-        inner += laneH(narrow ? 'Backup' : 'OBS backup', trk(lo.h + (lo.open || pre ? plan(go, 'sb') : '') + bm[0]),
+        var dotAt = function (ok) { var at = Math.max(lastStatusTime, A + 60); return pre && quiet && ok ? segH(at, at + 1, A, B, 'dt') : ''; };
+        inner += laneH('ATEM', trk(la.h + (la.open || pre ? plan(go) : '') + dotAt(lastStatus && lastStatus.atem_conn === 'good')), aC === 'bad' ? (stateOf('t-atem') === 'Off' ? 'Not sending' : stateOf('t-atem')) : quiet && lastStatus.atem_conn === 'good' ? 'Connected' : '', aC === 'bad' ? 'w' : '');
+        inner += laneH(narrow ? 'Backup' : 'OBS backup', trk(lo.h + (lo.open || pre ? plan(go, 'sb') : '') + bm[0] + dotAt(lastStatus && lastStatus.obs_conn === 'good')),
           bm[2] !== null ? (narrow ? 'Carrying' : 'Carrying since ' + fmtTs(bm[2])) : bm[1] ? (narrow ? bm[1] + ' min' : 'Carried ' + bm[1] + ' min') : oC === 'bad' ? (stateOf('t-obs') === 'Off' ? 'Not sending' : stateOf('t-obs')) : quiet && lastStatus.obs_conn === 'good' ? 'Standing by' : '',
           bm[2] !== null || oC === 'bad' ? 'w' : bm[1] ? 'w2' : '');
         // Watching: the worker's 5-minute samples, plus this minute.
@@ -2111,9 +2134,9 @@
         if (reach) inner += grpH('Reaching') + reach;
         var lh = lane('hd', 'ik'), lr = lane('rec', 'ik'), hdC = cls('t-hd'), recC = cls('t-rec'), hdLeft = lastStatus && lastStatus.hd_remaining ? hm(lastStatus.hd_remaining) : '';
         inner += grpH('Keeping');
-        inner += laneH('HyperDeck', trk(lh.h + (lh.open || pre ? plan(go, 'ik') : '') + (hdC === 'bad' && live ? segH(Math.max(go, lh.end || 0), nowT, A, B, 'x') : '')),
+        inner += laneH('HyperDeck', trk(lh.h + (lh.open || pre ? plan(go, 'ik') : '') + (hdC === 'bad' && live ? segH(Math.max(go, lh.end || 0), nowT, A, B, 'x') : '') + dotAt(hdC !== 'bad' && lastStatus && !!lastStatus.hd_status).replace('dt', 'dt ik')),
           hdC === 'bad' ? (narrow ? 'Not rec' : stateOf('t-hd')) : hdLeft ? hdLeft + (narrow ? '' : hdC === 'rec' ? ' left' : ' free') : '', hdC === 'bad' ? 'b' : '');
-        inner += laneH(narrow ? 'OBS rec' : 'OBS recording', trk(lr.h + (lr.open || pre ? plan(go, 'ik') : '') + (recC === 'bad' && live ? segH(Math.max(go, lr.end || 0), nowT, A, B, 'x') : '')),
+        inner += laneH(narrow ? 'OBS rec' : 'OBS recording', trk(lr.h + (lr.open || pre ? plan(go, 'ik') : '') + (recC === 'bad' && live ? segH(Math.max(go, lr.end || 0), nowT, A, B, 'x') : '') + dotAt(lastStatus && lastStatus.obs_conn === 'good').replace('dt', 'dt ik')),
           recC === 'bad' ? (narrow ? 'Off' : 'Not recording') : '', recC === 'bad' ? 'b' : '');
       }
       html = scoreH(svcTicks(svc.start, endMin, day0, A, B), spct(nowT, 0, A, B)[0], shortClock(m), inner, narrow ? 24 : 7);
@@ -2173,7 +2196,36 @@
     box.innerHTML = '<div class="lead3 rep-head"><div class="lead3-t"><p class="kick">' + esc(date + ', ' + clock(L.start)) + '</p><h1 class="say">' + esc(say) + '</h1><p class="sub3">' + esc(sub) + '</p></div></div>' +
       '<div class="score" role="img" aria-label="' + esc(say) + '">' + scoreH(svcTicks(L.start, Math.round((L.to - day0) / 60), day0, A, B), null, '', inner, narrow ? 24 : 7) + '</div>';
     box.hidden = false; $('rep-title').hidden = true;
+    box.querySelector('.score').insertAdjacentHTML('beforeend', '<div class="sc-ov scrub" hidden><em></em><span class="nowp"></span></div>');
+    REP = { A: A, B: B, list: list, feed: L.feed || [], pts: pts, day0: day0, say: say, sub: sub };
   }
+  // Pulling the line back: move across a report and the sentence rewrites itself for that minute.
+  var REP = null;
+  function scrub(ev) {
+    var box = $('rep'), ov = box.querySelector('.sc-ov.scrub'); if (!REP || !ov) return;
+    var r = box.querySelector('.sc-ov').getBoundingClientRect(), x = (ev.clientX - r.left) / r.width;
+    if (ev.type === 'pointerleave' || x < 0 || x > 1) { ov.hidden = true; box.querySelector('.say').textContent = REP.say; box.querySelector('.sub3').textContent = REP.sub; return; }
+    var t = REP.A + x * (REP.B - REP.A), near = null, bk = false, on = null, v = null;
+    REP.list.forEach(function (h) { if (!near || Math.abs(h.t - t) < Math.abs(near.t - t)) near = h; });
+    REP.feed.forEach(function (e) { if (e.t <= t) on = e.to; }); bk = on === 'backup';
+    REP.pts.forEach(function (p) { if (Math.abs(p[0] - t) <= 300 && (v === null || Math.abs(p[0] - t) < Math.abs(v[0] - t))) v = p; });
+    var live2 = near && Math.abs(near.t - t) <= 120 && (near.atemOn || near.obsOn), at = clock(Math.round((t - REP.day0) / 60));
+    ov.hidden = false; ov.querySelector('em').style.left = (x * 100).toFixed(2) + '%'; var pill = ov.querySelector('.nowp'); pill.style.left = (x * 100).toFixed(2) + '%'; pill.textContent = at.replace(/ (am|pm)$/, '');
+    box.querySelector('.say').textContent = 'At ' + at + ', ' + (!live2 ? 'off air' : bk || !near.atemOn ? 'on the backup' : 'on the ATEM') + (live2 && v ? ', with ' + v[1].toLocaleString('en-US') + ' watching' : '') + '.';
+    box.querySelector('.sub3').textContent = !live2 ? 'Nothing was being sent at that minute.' : 'HyperDeck ' + (near.hd ? 'recording' : 'not recording') + ', OBS ' + (near.rec ? 'recording' : 'not recording') + (near.mb ? ', upload ' + near.mb.toFixed(1) + ' Mbps.' : '.');
+  }
+  $('rep').addEventListener('pointermove', scrub); $('rep').addEventListener('pointerdown', scrub); $('rep').addEventListener('pointerleave', scrub);
+  // Tapping a mark opens its own short account.
+  document.addEventListener('click', function (ev) {
+    var old = $('sc-pop'); if (old) old.remove();
+    var cb = ev.target.closest ? ev.target.closest('#copy3') : null;
+    if (cb) { var done = function () { cb.textContent = 'Copied'; setTimeout(function () { cb.textContent = 'Copy a message for the video room'; }, 2000); }; try { navigator.clipboard.writeText(cb.getAttribute('data-msg') || '').then(done, function () {}); } catch (e) {} return; }
+    var mk = ev.target.closest ? ev.target.closest('.sc-t i[data-tip]') : null; if (!mk) return;
+    var parts = mk.getAttribute('data-tip').split('|'), r = mk.getBoundingClientRect(), p = document.createElement('div');
+    p.id = 'sc-pop'; p.className = 'sc-pop'; p.setAttribute('role', 'status'); p.innerHTML = '<b>' + esc(parts[0]) + '</b>' + esc(parts[1] || '');
+    document.body.appendChild(p);
+    p.style.left = Math.max(12, Math.min(window.innerWidth - p.offsetWidth - 12, r.left + r.width / 2 - 28)) + 'px'; p.style.top = (r.bottom + window.scrollY + 14) + 'px';
+  });
 
   var savedView = (location.hash || '').replace('#', ''); if (VIEWS.indexOf(savedView) < 0) { try { savedView = localStorage.getItem('view') || 'now'; } catch (e) { savedView = 'now'; } }
   showView(savedView, false);

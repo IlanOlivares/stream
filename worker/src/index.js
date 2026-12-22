@@ -44,8 +44,21 @@ function clock(ts) {
   return new Date(ts * 1000).toLocaleTimeString('en-US', { timeZone: TZ, hour: 'numeric', minute: '2-digit' });
 }
 
+// Every phone message carries its kind as the title, so the lock screen says what sort of message it is before the
+// words: Needs you now (the only one that asks for action), Heads up, Resolved, Ready, On air, Service info, Report.
+// The message text itself is unchanged; the dashboard and the tests read the text, not the title.
+function kindOf(message, tags) {
+  const m = String(message || ''), t = String(tags || '');
+  if (/rotating_light|emergency/.test(t) || m.startsWith('📞')) return 'Needs you now';
+  if (/summary|digest/.test(t) || /is over\b/.test(m)) return 'Report';
+  if (m.startsWith('🟢') || m.startsWith('🔊')) return 'Resolved';
+  if (m.startsWith('📝')) return 'Service info';
+  if (m.startsWith('⏱')) return 'On air';
+  if (m.startsWith('✅')) return 'Ready';
+  return 'Heads up';
+}
 async function notify(message, tags, extra) {
-  await ntfyFetch(NTFY + ALERT_TOPIC, { method: 'POST', body: message, headers: { Tags: tags, ...(extra || {}) } });
+  await ntfyFetch(NTFY + ALERT_TOPIC, { method: 'POST', body: message, headers: { Tags: tags, Title: kindOf(message, tags), ...(extra || {}) } });
 }
 
 // Timed checks run in a short window after their minute and are marked done only once they finish. A failed read
@@ -1208,17 +1221,17 @@ function formPage(env, msg, ok, notes) {
     return `<option value="${esc(n.url)}" data-series="${esc(p.series || '')}" data-part="${p.part || ''}" data-title="${esc(p.title || '')}">${esc(n.title)} (published ${esc(new Date(n.publish).toLocaleDateString('en-US', { timeZone: TZ, month: 'short', day: 'numeric' }))})</option>`; }).join('');
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Service Info</title><meta name="robots" content="noindex">
-<meta name="theme-color" content="#f2f3f5">
+<meta name="theme-color" content="#ffffff">
 <script>
 /* Opened from the dashboard: ?from=dashboard&theme=light|dark|auto. Keep both for this tab so the page matches the dashboard. */
 (function(){var d=document.documentElement,q=location.search;try{var t=/[?&]theme=(light|dark|auto)(&|$)/.exec(q);if(t)sessionStorage.setItem('theme',t[1]);if(/[?&]from=dashboard/.test(q))sessionStorage.setItem('fromDash','1');var m=sessionStorage.getItem('theme');if(m==='light'||m==='dark')d.setAttribute('data-theme',m);if(sessionStorage.getItem('fromDash')){d.classList.add('in-dash');var pl=document.createElement('link');pl.rel='preload';pl.as='script';pl.href='${PAGES}shell.js';document.head.appendChild(pl)}}catch(e){}
-var m2=d.getAttribute('data-theme'),dark=m2==='dark'||(!m2&&matchMedia('(prefers-color-scheme: dark)').matches);document.querySelector('meta[name="theme-color"]').setAttribute('content',dark?'#0b0c0f':'#f2f3f5')})();
+var m2=d.getAttribute('data-theme'),dark=m2==='dark'||(!m2&&matchMedia('(prefers-color-scheme: dark)').matches);document.querySelector('meta[name="theme-color"]').setAttribute('content',dark?'#0E1012':'#ffffff')})();
 </script>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..800&family=JetBrains+Mono:wght@400..700&display=swap">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400..700&display=swap">
 <style>
-:root{--bg:#f2f3f5;--card:#ffffff;--sunk:#e9ebef;--soft:#e9ebef;--idle:#c5cad3;--dock:rgba(255,255,255,.9);--line:#e4e6eb;--line-2:#cdd1d9;--ink:#121418;--ink-2:#5a616e;--ink-3:#7b828e;--rose:#e3342c;--ok:#0b5c3b;--ok-dot:#12935e;--ok-bg:#ddf3e8;--warn:#7f4c00;--warn-bg:#fcefd4;--pill:#121418;--pill-ink:#ffffff;--shadow:0 8px 24px rgba(16,20,28,.08);--font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","Segoe UI",system-ui,sans-serif;--mono:ui-monospace,"SF Mono","JetBrains Mono",Menlo,monospace;color-scheme:light}
-:root[data-theme=dark]{--bg:#0b0c0f;--card:#15171c;--sunk:#1d2027;--soft:#1d2027;--idle:#393e4a;--dock:rgba(21,23,28,.9);--line:#23262e;--line-2:#343844;--ink:#f0f2f5;--ink-2:#a3a9b5;--ink-3:#7a818d;--rose:#ff4a42;--ok:#95ebc4;--ok-dot:#34d18c;--ok-bg:#0e2a1e;--warn:#ffd48c;--warn-bg:#33250b;--pill:#f0f2f5;--pill-ink:#0b0c0f;--shadow:0 8px 24px rgba(0,0,0,.35);color-scheme:dark}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0b0c0f;--card:#15171c;--sunk:#1d2027;--soft:#1d2027;--idle:#393e4a;--dock:rgba(21,23,28,.9);--line:#23262e;--line-2:#343844;--ink:#f0f2f5;--ink-2:#a3a9b5;--ink-3:#7a818d;--rose:#ff4a42;--ok:#95ebc4;--ok-dot:#34d18c;--ok-bg:#0e2a1e;--warn:#ffd48c;--warn-bg:#33250b;--pill:#f0f2f5;--pill-ink:#0b0c0f;--shadow:0 8px 24px rgba(0,0,0,.35);color-scheme:dark}}
+:root{--bg:#ffffff;--card:#ffffff;--sunk:#F4F5F7;--soft:#F1F2F4;--idle:#C5CAD3;--dock:rgba(255,255,255,.94);--line:#E6E8EB;--line-2:#D5D9DF;--ink:#101214;--ink-2:#5C636E;--ink-3:#5C636E;--rose:#0A8754;--ok:#086B43;--ok-dot:#0A8754;--ok-bg:#E7F4EE;--warn:#8A5200;--warn-bg:#FBF1DC;--pill:#101214;--pill-ink:#ffffff;--shadow:none;--font:"Instrument Sans",-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",system-ui,sans-serif;--mono:var(--font);color-scheme:light}
+:root[data-theme=dark]{--bg:#0E1012;--card:#0E1012;--sunk:#1B1E22;--soft:#1B1E22;--idle:#393e4a;--dock:rgba(20,22,26,.94);--line:#24282D;--line-2:#3A3F46;--ink:#F2F3F5;--ink-2:#9AA1AC;--ink-3:#9AA1AC;--rose:#2DBE82;--ok:#4FD19A;--ok-dot:#2DBE82;--ok-bg:#0e2a1e;--warn:#E9B44C;--warn-bg:#33250b;--pill:#F2F3F5;--pill-ink:#0E1012;--shadow:none;color-scheme:dark}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0E1012;--card:#0E1012;--sunk:#1B1E22;--soft:#1B1E22;--idle:#393e4a;--dock:rgba(20,22,26,.94);--line:#24282D;--line-2:#3A3F46;--ink:#F2F3F5;--ink-2:#9AA1AC;--ink-3:#9AA1AC;--rose:#2DBE82;--ok:#4FD19A;--ok-dot:#2DBE82;--ok-bg:#0e2a1e;--warn:#E9B44C;--warn-bg:#33250b;--pill:#F2F3F5;--pill-ink:#0E1012;--shadow:none;color-scheme:dark}}
 *,*::before,*::after{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--font);-webkit-font-smoothing:antialiased}
 main{max-width:640px;margin:0 auto;padding:22px 16px 72px}
@@ -1286,6 +1299,21 @@ button.go:focus-visible,button.sec:focus-visible{outline:2px solid var(--rose);o
 .in-dash #shell:not(.shell){display:block!important;min-height:44px;max-width:1180px;margin:0 auto 30px}
 @media (max-width:820px){.in-dash #shell:not(.shell){min-height:32px;margin-bottom:22px}}.in-dash main>.brand{display:none}
 @media (display-mode:standalone){.in-dash body{padding-top:calc(env(safe-area-inset-top) + 34px)}}
+/* v3: the dashboard's look. White ground, ruled sections where cards were, one typeface, green for what is chosen. */
+body{font-variant-numeric:tabular-nums}
+h1{font-weight:600;letter-spacing:-.03em;line-height:1.06}
+.brand{font-size:19px;letter-spacing:-.02em}
+.card{background:none;border-radius:0;box-shadow:none;padding:26px 0 6px;border-top:1px solid var(--line)}
+.stack{gap:10px}
+.q h2{font-weight:600}
+input[type=text],input[type=url],input[type=password],input:not([type]),select,textarea{background:var(--card);border-color:var(--line-2);border-radius:14px}
+.opt-b{background:var(--card);border-color:var(--line-2);border-radius:14px}
+.opt input:checked+.opt-b{background:var(--ok-bg)}
+.reveal{background:var(--sunk);border-radius:16px}
+.drop{border-radius:16px}
+.preview-title{background:var(--sunk)}
+button.go{border-radius:14px}
+.q0.done{padding:14px 0}
 </style></head><body>
 <header id="shell" data-section="week" data-back="#week" data-back-label="Back to Week" hidden></header>
 <main>

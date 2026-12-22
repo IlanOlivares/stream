@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Video Room · Abundant Stream</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0E1012">
+<link rel="icon" href="favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400..700&display=swap">
+<style>
+  /* The video room wall screen. One sentence, one line, three facts, readable from across the room.
+     It speaks to the people who can act: when something is wrong, the sentence is the instruction.
+     Everything is sized in viewport units so it fills any TV; it reads the same status reports as the dashboard. */
+  html, body { height: 100%; }
+  body { margin: 0; background: #0E1012; color: #F2F3F5; font: 600 2vw/1.2 "Instrument Sans", -apple-system, "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums; overflow: hidden; -webkit-font-smoothing: antialiased; }
+  .w { box-sizing: border-box; height: 100%; padding: 7.5vh 5.7vw; display: flex; flex-direction: column; }
+  .top { display: flex; justify-content: space-between; align-items: baseline; font-size: 2.1vw; }
+  .top span:first-child { color: #9AA1AC; }
+  .mid { margin: auto 0; padding-left: 2.3vw; border-left: .75vw solid #2DBE82; }
+  .mid.warn { border-color: #E0A030; } .mid.bad { border-color: #FF6B5E; } .mid.off { border-color: #3A3F46; }
+  h1 { margin: 0; font-size: 7.6vw; line-height: 1; letter-spacing: -.035em; font-weight: 600; text-wrap: balance; }
+  .sub { margin: 1.8vw 0 0; font-size: 2.4vw; line-height: 1.25; color: #9AA1AC; font-weight: 400; max-width: 70vw; }
+  .line { position: relative; height: 1.05vw; border-radius: 1vw; background: #24282D; }
+  .line i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 1vw; background: #2DBE82; }
+  .line em { position: absolute; top: -1.1vw; bottom: -1.1vw; width: .2vw; margin-left: -.1vw; background: #F2F3F5; }
+  .facts { margin-top: 3.6vw; padding-top: 2.1vw; border-top: 2px solid #2A2E34; display: flex; gap: 4.7vw; }
+  .facts div { flex: 1; min-width: 0; } .facts p { margin: 0; font-size: 1.55vw; color: #9AA1AC; font-weight: 400; }
+  .facts b { display: block; margin-top: .4vw; font-size: 2.8vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .facts b.bad { color: #FF6B5E; } .facts b.warn { color: #E9B44C; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="w" role="status" aria-live="polite">
+  <div class="top"><span id="svc">Abundant Stream</span><span id="clock"></span></div>
+  <div class="mid off" id="mid"><h1 id="say">Checking in…</h1><p class="sub" id="sub"></p></div>
+  <div class="line" id="line" hidden><i id="line-f"></i><em id="line-n"></em></div>
+  <div class="facts"><div><p>Sending</p><b id="f-send">—</b></div><div><p>Recording</p><b id="f-rec">—</b></div><div><p id="f-end-k">Ends</p><b id="f-end">—</b></div></div>
+</div>
+<script>
+(function () {
+  var NTFY = 'https://ntfy.sh/', TOPIC = 'abundant-status-m4p8w2', WORKER = 'https://abundant-stream.proud-base-a9ba.workers.dev', TZ = 'America/Denver';
+  var last = null, lastT = 0, today = null;
+  function $(id) { return document.getElementById(id); }
+  function set(id, t) { var e = $(id); if (e.textContent !== t) e.textContent = t; }
+  function denverMin() { var p = new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23' }).formatToParts(new Date()), o = {}; p.forEach(function (x) { o[x.type] = +x.value; }); return o.hour * 60 + o.minute + o.second / 60; }
+  function clock(min, bare) { min = Math.round(min); var h = Math.floor(min / 60) % 24, mm = ('0' + (min % 60)).slice(-2), h12 = h % 12 || 12; return h12 + ':' + mm + (bare ? '' : h < 12 ? ' am' : ' pm'); }
+  function hm(s) { var p = String(s || '').split(':'); return p.length < 2 ? '' : (+p[0]) + ' h ' + (+p[1]) + ' m'; }
+  function take(m) { try { if (m.event !== 'message' || m.time < lastT) return; var j = JSON.parse(m.message); lastT = m.time; last = j; } catch (e) {} }
+  function poll() {
+    fetch(NTFY + TOPIC + '/json?poll=1' + String.fromCharCode(38) + 'since=20m', { cache: 'no-store' }).then(function (r) { return r.text(); })
+      .then(function (t) { t.split('\n').forEach(function (l) { try { take(JSON.parse(l)); } catch (e) {} }); render(); }).catch(render);
+  }
+  function sched() { fetch(WORKER + '/schedule/today', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) { today = (j && j.services) || []; render(); }).catch(function () {}); }
+  function render() {
+    var m = denverMin(), nowS = Date.now() / 1000, age = lastT ? nowS - lastT : 1e9;
+    var live = !!(last && last.live === '1'), atem = !!last && (last.atem_stream === true || last.atem_stream === 'true'), obs = !!last && !!last.obs_stream && last.obs_stream !== 'Off-Air';
+    var rec = !!last && !!last.obs_rec && last.obs_rec !== 'Stopped', hd = !!last && /^record/i.test(last.hd_status || '');
+    var svc = null; (today || []).forEach(function (s) { if (!s.replay && m >= s.start - 45 && m <= s.end + 20 && !svc) svc = s; });
+    var c = 'off', say, sub = '';
+    set('clock', clock(m, true)); set('svc', svc ? svc.label : 'Abundant Stream');
+    if (!lastT) { say = 'Checking in…'; }
+    else if (live && age > 180) { c = 'warn'; say = 'Check Companion on the church Mac.'; sub = 'This screen has not heard from it in ' + Math.round(age / 60) + ' minutes, so it cannot tell what is happening.'; }
+    else if (live && !atem && !obs) { c = 'bad'; say = 'Nothing is streaming.'; sub = 'Check the ATEM’s stream and OBS on the church Mac.'; }
+    else if (live && !hd && svc && m >= svc.start - 5) { c = 'bad'; say = 'Press record on the HyperDeck.'; sub = 'The service is on and it isn’t recording yet.' + (rec ? ' OBS is recording, so nothing is lost so far.' : ''); }
+    else if (live && !atem) { c = 'warn'; say = 'The ATEM stopped streaming.'; sub = 'Viewers are still watching through the OBS backup. Check the ATEM’s stream.'; }
+    else if (live && !obs) { c = 'warn'; say = 'The OBS backup isn’t streaming.'; sub = 'The ATEM is carrying the service. Start the stream in OBS so there is a backup.'; }
+    else if (live && !rec && svc && m >= svc.start) { c = 'warn'; say = 'OBS isn’t recording.'; sub = 'The HyperDeck is recording. Start the recording in OBS as the second copy.'; }
+    else if (live) { c = ''; say = 'On air. All good.'; sub = 'Nothing needs doing. This screen will say so if that changes.'; }
+    else if (svc && m < svc.start) { say = 'Going live at ' + clock(svc.start - 10, true) + '.'; sub = 'The service starts at ' + clock(svc.start) + '. Everything starts on its own.'; }
+    else { say = 'Off air.'; sub = age < 3600 ? 'The church Mac checked in ' + Math.max(1, Math.round(age / 60)) + ' min ago.' : ''; }
+    $('mid').className = 'mid' + (c ? ' ' + c : ''); set('say', say); set('sub', sub);
+    var fs = $('f-send'), fr = $('f-rec');
+    set('f-send', !live ? 'Nothing yet' : atem ? 'ATEM' : obs ? 'OBS backup' : 'Nothing'); fs.className = live && !atem ? (obs ? 'warn' : 'bad') : '';
+    set('f-rec', !last ? '—' : hd && rec ? 'HyperDeck, OBS' : hd ? 'HyperDeck only' : rec ? 'OBS only' : 'Not yet'); fr.className = live && !hd ? 'bad' : live && !rec ? 'warn' : '';
+    if (svc) { set('f-end-k', 'Ends'); set('f-end', clock(svc.end)); } else { set('f-end-k', 'HyperDeck space'); set('f-end', last && last.hd_remaining ? hm(last.hd_remaining) : '—'); }
+    var line = $('line');
+    if (svc && live) { var a = svc.start - 10, p = Math.max(0, Math.min(100, (m - a) / (svc.end - a) * 100)); line.hidden = false; $('line-f').style.width = p + '%'; $('line-n').style.left = p + '%'; } else line.hidden = true;
+  }
+  poll(); sched(); setInterval(poll, 30000); setInterval(sched, 10 * 60000); setInterval(render, 5000);
+  try { var es = new EventSource(NTFY + TOPIC + '/sse'); es.onmessage = function (ev) { try { take(JSON.parse(ev.data)); render(); } catch (e) {} }; } catch (e) {}
+  // A wall screen stays open for days: reload once a night so it always runs the current version.
+  setInterval(function () { var mm = denverMin(); if (mm > 3 * 60 && mm < 3 * 60 + 1) location.reload(); }, 60000);
+  // Keep the display awake where the browser allows it.
+  function wake() { try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(function () {}); } catch (e) {} }
+  wake(); document.addEventListener('visibilitychange', function () { if (!document.hidden) { wake(); poll(); } });
+})();
+</script>
+</body>
+</html>
