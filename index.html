@@ -2384,11 +2384,10 @@
   var SKIES = [[0, '#080E26', '#142050', '#2F3F7A'], [330, '#0B1433', '#25306A', '#6C5A93'], [400, '#1C2A60', '#6A4676', '#F09A6A'], [470, '#1D4A86', '#2F689F', '#F6CF9C'], [600, '#174E8E', '#2A6BA6', '#A9D3E6'], [930, '#184B88', '#2E689F', '#BFD9DF'], [1010, '#27336F', '#7A4470', '#F7A15C'], [1065, '#1A2258', '#63376E', '#EC7659'], [1125, '#0E1740', '#2C2C66', '#8E5488'], [1200, '#080E26', '#142050', '#35437F'], [1440, '#080E26', '#142050', '#2F3F7A']];
   function skyAt(m) { for (var i = 1; i < SKIES.length; i++) if (m <= SKIES[i][0]) { var a = SKIES[i - 1], b = SKIES[i], t = (m - a[0]) / (b[0] - a[0]); return [mix(a[1], b[1], t), mix(a[2], b[2], t), mix(a[3], b[3], t)]; } return SKIES[0].slice(1); }
   function rnd(seed) { var x = Math.sin(seed * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); }
-  // A ridge through the given summits [x, y]: rough like rock, but every summit stays exactly at its number.
-  function ridgePts(tops, W, base, seed) {
-    var P = [[-40, base]]; tops.forEach(function (t, i) { var n = tops[i + 1]; P.push(t); if (n) P.push([(t[0] + n[0]) / 2 + (rnd(seed + i) - .5) * (n[0] - t[0]) * .3, base - (base - Math.max(t[1], n[1])) * (.42 + rnd(seed + i + 40) * .2)]); }); P.push([W + 40, base]);
-    for (var k = 0; k < 4; k++) { var Q = []; P.forEach(function (p, i) { Q.push(p); var n = P[i + 1]; if (!n) return; var d = Math.hypot(n[0] - p[0], n[1] - p[1]), lo = Math.min(p[1], n[1]); Q.push([(p[0] + n[0]) / 2 + (rnd(seed + i * 3 + k * 91) - .5) * d * .12, Math.max(lo + 1, (p[1] + n[1]) / 2 + (rnd(seed + i * 7 + k * 57) - .5) * d * .24)]); }); P = Q; }
-    return P;
+  // A soft ridge through the given summits [x, y]: rounded tops and valleys, every summit exactly at its number.
+  function ridgeD(tops, W, base, seed) {
+    var P = [[-60, base]]; tops.forEach(function (t, i) { var n = tops[i + 1]; P.push(t); if (n) P.push([(t[0] + n[0]) / 2 + (rnd(seed + i) - .5) * (n[0] - t[0]) * .22, base - (base - Math.max(t[1], n[1])) * (.5 + rnd(seed + i + 40) * .2)]); }); P.push([W + 60, base]);
+    return P.map(function (p, i) { var q = P[i - 1]; if (!q) return p[0].toFixed(1) + ' ' + p[1].toFixed(1); var w = p[0] - q[0], up = p[1] < q[1], d = w * (up ? .5 : .16), e = w * (up ? .16 : .5); return 'C' + (q[0] + d).toFixed(1) + ' ' + q[1].toFixed(1) + ' ' + (p[0] - e).toFixed(1) + ' ' + p[1].toFixed(1) + ' ' + p[0].toFixed(1) + ' ' + p[1].toFixed(1); }).join(' ');
   }
   var skyKey = '';
   function renderSky() {
@@ -2396,7 +2395,7 @@
     var room = view.querySelector('#rep:not([hidden]) .skyroom, .now > .skyroom, .skyroom:not([hidden])'); if (!room) return;
     var W = document.documentElement.clientWidth, H = Math.round(room.getBoundingClientRect().bottom + window.scrollY), n = nowDenver(), m = Math.floor(n.sec / 60), phone = W < 821;
     var win = inServiceWindow(), on = live && !stale && win, today = denverDateStr(0), L = win ? LOGS[today + '_' + win.key] : null;
-    var peaks = HISTLIST.filter(function (h) { return h.peakViewers; }).slice(0, phone ? 15 : 24).reverse();
+    var peaks = HISTLIST.filter(function (h) { return h.peakViewers; }).slice(0, phone ? 12 : 24).reverse();
     var bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(); if (bg.length === 4) bg = '#' + bg[1] + bg[1] + bg[2] + bg[2] + bg[3] + bg[3];
     var key = [W, H, Math.floor(m / 2), on ? 1 : 0, bg, peaks.length, peaks.length ? peaks[peaks.length - 1].date + peaks[peaks.length - 1].key : ''].join(); if (key === skyKey) return; skyKey = key;
     var c = skyAt(m), night = m < 380 || m > 1100, max = Math.max.apply(null, peaks.map(function (h) { return h.peakViewers; }).concat([1])), rh = room.offsetHeight, tall = rh * (phone ? .8 : .86);
@@ -2409,8 +2408,8 @@
       var set = peaks.slice(k * per, (k + 1) * per); if (k === 2 && !set.length && peaks.length) set = peaks.slice(-1);
       var base = H - [.34, .2, .1][k] * rh, sh = [.2, .75, .5][k], amp = tall * [.78, .82, .8][k];
       var tops = set.map(function (h, i) { return [W * (i + sh) / Math.max(per, 1), base - h.peakViewers / max * amp]; });
-      var col = k === 2 ? bg : mix(mix(c[2], c[0], [.42, .78][k]), '#1A2142', .15), P = ridgePts(tops, W, base, 17 + k * 131);
-      x += '<path class="rg r' + k + '" fill="' + col + '" d="M-40 ' + (k === 2 ? H + 200 : H - 4) + ' L' + P.map(function (p) { return p[0].toFixed(1) + ' ' + Math.min(H - 8, p[1]).toFixed(1); }).join(' L') + ' L' + (W + 40) + ' ' + (k === 2 ? H + 200 : H - 4) + ' Z"/>';
+      var col = k === 2 ? bg : mix(mix(c[2], c[0], [.42, .78][k]), '#1A2142', .15);
+      x += '<path class="rg r' + k + '" fill="' + col + '" d="M-60 ' + (k === 2 ? H + 200 : H - 4) + ' L' + ridgeD(tops, W, base, 17 + k * 131) + ' L' + (W + 60) + ' ' + (k === 2 ? H + 200 : H - 4) + ' Z"/>';
       tops.forEach(function (t, i) { var h = set[i]; hits += '<circle class="pk" cx="' + t[0].toFixed(0) + '" cy="' + (t[1] + 14).toFixed(0) + '" r="24" fill="transparent" data-tip="' + esc(new Date(h.date + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' }) + '|' + String(h.label).replace(/^\w+ /, '') + ', ' + h.peakViewers.toLocaleString('en-US') + ' watching on YouTube at the peak') + '"/>'; });
     });
     el.style.setProperty('height', H + 'px'); el.innerHTML = x + hits + '</svg>';
