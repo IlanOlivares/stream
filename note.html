@@ -68,7 +68,7 @@
     // A service can carry a note the sentences above don't explain (an alert, a recording gap): say so plainly.
     var other = day.filter(function (h) { return !h.ok && !h.bothDownMin && !(h.backupMin || h.atemDownMin) && !(h.reports && !h.onTime); });
     if (other.length) { var o1 = other[0]; s.push(o1.recordingGapMin ? 'During the ' + time(o1.label) + ', the second recording missed ' + o1.recordingGapMin + (o1.recordingGapMin === 1 ? ' minute; the main recording was unaffected.' : ' minutes; the main recording was unaffected.')
-      : 'The ' + other.map(function (h) { return time(h.label); }).join(' and ') + ' raised ' + (other.length === 1 && o1.alerts === 1 ? 'an alert' : 'alerts') + ' for the stream team, which viewers would not have noticed.'); }
+      : 'The ' + other.map(function (h) { return time(h.label); }).join(' and ') + ' raised ' + (other.length === 1 && o1.alerts === 1 ? 'an alert' : 'alerts') + ' for the stream team; the stream itself stayed up.'); }
     if (peak) s.push('At the peak, ' + peak.toLocaleString('en-US') + ' people were watching on YouTube' + (streak >= 2 ? ', the most in ' + (streak + 1) + ' weeks.' : '.'));
     var title = allOk ? 'Sunday went well.' : dark.length ? 'Sunday had a rough patch.' : 'Sunday went out, with a note or two.';
     document.getElementById('from').textContent = 'From Abundant Stream, about ' + d(last).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' });
