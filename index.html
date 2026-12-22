@@ -417,7 +417,7 @@
   .files3 { margin-top: 48px; padding-top: 22px; border-top: 1px solid var(--line); }
   /* The score */
   .score { position: relative; margin-top: 44px; }
-  .sc-ax, .sc-g, .sc-ln { display: grid; grid-template-columns: 168px minmax(0, 1fr) 170px; column-gap: 20px; }
+  .sc-ax, .sc-g, .sc-ln { display: grid; grid-template-columns: 150px minmax(0, 1fr) 118px; column-gap: 20px; }
   .sc-ax { height: 28px; } .sc-ax > div { position: relative; }
   .sc-ax span { position: absolute; top: 0; transform: translateX(-50%); font-size: 13px; color: var(--ink-2); white-space: nowrap; }
   .sc-ax span.l { transform: none; padding-left: 8px; }
@@ -446,7 +446,7 @@
   .sc-t i.mk::after { content: ""; position: absolute; left: 50%; top: -13px; width: 2px; height: 9px; margin-left: -1px; border-radius: 1px; background: var(--sun); }
   .sc-t .cap { position: absolute; top: -4px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
   .sc-t .cap.m { font-weight: 400; color: var(--ink-2); }
-  .sc-ov { position: absolute; top: 0; bottom: 0; left: 188px; right: 190px; pointer-events: none; }
+  .sc-ov { position: absolute; top: 0; bottom: 0; left: 170px; right: 138px; pointer-events: none; }
   .sc-ov b { position: absolute; top: 28px; bottom: 0; width: 1px; background: var(--soft); }
   .sc-ov em { position: absolute; top: 22px; bottom: 0; width: 2px; margin-left: -1px; background: var(--ink); }
   .sc-w { height: 76px; } .sc-w svg { width: 100%; height: 64px; display: block; overflow: visible; }
@@ -563,7 +563,7 @@
         <ul class="hist3" id="hist-list"><li class="empty">The first entry appears after the next service.</li></ul>
         <a class="linkbtn" href="report.html">Open the viewer report</a></section>
       <section class="card" aria-labelledby="h-alerts"><h2 id="h-alerts">Alerts, last 12 hours</h2>
-        <ul class="feed" id="feed"><li class="empty">Nothing in the last 12 hours.</li></ul><button type="button" class="more" id="feed-more" hidden></button></section>
+        <ul class="feed" id="feed"><li class="empty">None.</li></ul><button type="button" class="more" id="feed-more" hidden></button></section>
     </div>
   </main>
 
@@ -633,7 +633,7 @@
 </div>
 
 <script src="worker/src/schedule.js"></script>
-<script src="words.js?v=2"></script>
+<script src="words.js?v=3"></script>
 <script>
 (function () {
   var STATUS_TOPIC = 'abundant-status-m4p8w2';
@@ -780,6 +780,7 @@
   }
 
   var RESTART_DAYS = 3, RAM_WARN_MB = 3000, CPU_WARN = 60, DISK_WARN_MB = 20000, HEARD_WARN = 20 * 60;
+  function inDays(t) { return String(t).replace(/(\d+)d \d+h/, function (m, d) { return d + (d === '1' ? ' day' : ' days'); }); }
   function days(sec) { sec = Math.max(0, sec); var d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60); return d ? d + 'd ' + h + 'h' : (h ? h + 'h ' + m + 'm' : m + 'm'); }
   function since(ts) { return new Date(ts * 1000).toLocaleString('en-US', { timeZone: TZ, weekday: 'short', hour: 'numeric', minute: '2-digit' }).replace(/\s?([AP])M/, function (m, x) { return ' ' + x.toLowerCase() + 'm'; }); }
   function setMeta(id, items) {
@@ -1038,7 +1039,7 @@
   var feedAll = false, feedMax = 60;
   function renderFeed() {
     var ul = $('feed'); ul.replaceChildren();
-    if (!alerts.length) { var e = document.createElement('li'); e.className = 'empty'; e.textContent = 'Nothing in the last 12 hours.'; ul.appendChild(e); $('feed-more').hidden = true; return; }
+    if (!alerts.length) { var e = document.createElement('li'); e.className = 'empty'; e.textContent = 'None.'; ul.appendChild(e); $('feed-more').hidden = true; return; }
     var sorted = alerts.slice().sort(function (x, y) { return y.time - x.time; }), more = $('feed-more');
     more.hidden = sorted.length <= feedMax; more.textContent = feedAll ? 'Show fewer' : 'Show all ' + sorted.length + ' alerts';
     sorted.slice(0, feedAll ? 60 : feedMax).forEach(function (x) {
@@ -1244,7 +1245,7 @@
         if ((id === 't-obsapp' || id === 't-mac') && why && /^running [^,]*$/.test(why[1])) {
           var nxr = nextAfter(null);
           if (liveWindow()) return;
-          if (nxr.daysAway > 1) { restartNote = 'Restart the church Mac before ' + new Date(denverDateStr(nxr.daysAway) + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long' }) + '. OBS has been ' + why[1] + '.'; return; }
+          if (nxr.daysAway > 1) { restartNote = 'Restart the church Mac before ' + new Date(denverDateStr(nxr.daysAway) + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long' }) + '. OBS has been ' + inDays(why[1]) + '.'; return; }
         }
         if (id === 't-rec') problems.push('OBS isn\'t recording. Press Start Recording in OBS on the church Mac');
         else problems.push(NODE_NAMES[id] + ': ' + el.querySelector('.state').textContent.toLowerCase() + '. ' + el.querySelector('.sub').textContent);
@@ -1773,7 +1774,7 @@
     if (/^HyperDeck: not recording/.test(p)) { x = /(\d+:\d+:\d+) left/.exec(p); return S(WORDS.hdOff(x && x[1], obsRec)); }
     if (/^HyperDeck: no ssd/.test(p)) return S(WORDS.hdNoSsd(obsRec));
     if (/^HyperDeck/.test(p)) return S(WORDS.hdAway());
-    if (/^OBS App: up/.test(p)) { x = /\((.*)\)/.exec(p); return T('The church Mac needs a restart', 'Restart it before the next service. ' + (x ? (/^running/.test(x[1]) ? 'OBS has been ' + x[1].replace(/, /g, ', with ') : 'OBS shows ' + x[1]) : 'OBS has been running a long time') + '.', 2, 1); }
+    if (/^OBS App: up/.test(p)) { x = /\((.*)\)/.exec(p); return T('The church Mac needs a restart', 'Restart it before the next service. ' + (x ? (/^running/.test(x[1]) ? 'OBS has been ' + inDays(x[1]).replace(/, /g, ', with ') : 'OBS shows ' + x[1]) : 'OBS has been running a long time') + '.', 2, 1); }
     if (/^Church Mac/.test(p)) return T('The church Mac needs a restart', 'Restart it before the next service: Apple menu, then Restart.', 2, 1);
     if (/^Restream status/.test(p)) return T('Restream can’t be read', 'The destinations may be fine, but this page can’t confirm them right now.', 2);
     if (/off in Restream/.test(p)) { x = p.split(/ (?:is|are) off/)[0].replace('Subsplash', 'Church App').split(', '); return T(x.length === 1 ? x[0] + ' is off in Restream' : x.length + ' destinations are off in Restream', (x.length === 1 ? 'Turn it on' : 'Turn on ' + x.slice(0, -1).join(', ') + ' and ' + x[x.length - 1]) + (/before Go Live/.test(p) ? ' before the stream starts.' : '. Viewers there can’t see the service.'), /before Go Live/.test(p) ? 1 : 0); }
@@ -2007,14 +2008,19 @@
   // --- History: recent services as short entries
   function renderHistCards(list) {
     if (!list || !list.length) return;
+    // The bar is how many were watching at the peak, against the best of these; colour marks a service with trouble.
+    var top = Math.max.apply(null, list.slice(0, 10).map(function (h) { return h.peakViewers || 0; })) || 1;
     setHTML('hist-list', list.slice(0, 10).map(function (h) {
       var date = new Date(h.date + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' });
-      var notes = [h.reports ? (h.onTime ? 'On time' : 'Started late') : 'No live reports'];
+      var notes = []; if (h.peakViewers) notes.push(h.peakViewers.toLocaleString('en-US') + ' at the peak');
+      if (!h.reports) notes.push('no live reports'); else if (!h.onTime) notes.push('started late');
       if (h.bothDownMin) notes.push('viewers saw nothing for ' + h.bothDownMin + ' min'); else if (h.backupMin || h.atemDownMin) notes.push((h.backupMin || h.atemDownMin) + ' min on the backup');
       if (h.recordingGapMin) notes.push('OBS not recording for ' + h.recordingGapMin + ' min');
-      if (h.peakViewers) notes.push(h.peakViewers.toLocaleString('en-US') + ' at the peak');
       if (h.alerts) notes.push(h.alerts + ' alert' + (h.alerts > 1 ? 's' : ''));
-      var line = h.bothDownMin ? '<i style="left:0;width:92%"></i><i class="x" style="left:93%;width:7%"></i>' : !h.ok && !(h.reports && h.onTime && !h.backupMin && !h.atemDownMin) ? '<i style="left:0;width:92%"></i><i class="a" style="left:93%;width:7%"></i>' : '<i style="left:0;width:100%"></i>';
+      if (!notes.length) notes.push('on time');
+      notes[0] = notes[0].charAt(0).toUpperCase() + notes[0].slice(1);
+      var w = Math.max(4, Math.round((h.peakViewers || 0) / top * 92)), bad = h.bothDownMin ? 'x' : !h.ok && !(h.reports && h.onTime && !h.backupMin && !h.atemDownMin) ? 'a dt' : '';
+      var line = (h.peakViewers ? '<i style="left:0;width:' + w + '%"></i>' : '<i class="sb" style="left:0;width:92%"></i>') + (bad ? '<i class="' + bad + '" style="left:' + ((h.peakViewers ? w : 92) + (bad === 'x' ? 1 : 5)) + '%;width:7%"></i>' : '');
       return '<li class="er3"><b>' + esc(date + ', ' + String(h.label).replace(/^\w+ /, '')) + '</b><div class="sc-t">' + line + '</div><span>' + esc(notes.join(', ') + '.') + '</span></li>';
     }).join(''));
   }
@@ -2093,9 +2099,9 @@
   function scoreH(ticks, nowPct, nowLab, inner, gap) {
     var ax = '', grid = '', lastX = -99; gap = gap || 7;
     ticks.forEach(function (t, i) {
-      if (t[3] !== false) grid += '<b style="left:' + t[0].toFixed(2) + '%"></b>';
+      if (t[3] !== false && !(gap > 20 && t[2] !== 'l' && i > 0 && i < ticks.length - 1)) grid += '<b style="left:' + t[0].toFixed(2) + '%"></b>';
       if (gap > 20 && t[2] !== 'l' && i > 0 && i < ticks.length - 1) return; // phones: only the start and the end are named
-      if (!t[1] || (nowPct != null && Math.abs(t[0] - nowPct) < (t[2] === 'l' ? 0 : gap)) || (t[2] !== 'l' && t[0] - lastX < gap)) return;
+      if (!t[1] || (nowPct != null && (t[2] === 'l' ? t[0] - nowPct < 2.5 && nowPct - t[0] < 6 : Math.abs(t[0] - nowPct) < gap)) || (t[2] !== 'l' && t[0] - lastX < gap)) return;
       lastX = t[0]; ax += '<span' + (t[2] ? ' class="' + t[2] + '"' : '') + ' style="left:' + t[0].toFixed(2) + '%">' + esc(t[1]) + '</span>';
     });
     if (nowPct != null) ax += '<span class="nowp" style="left:' + nowPct.toFixed(2) + '%">' + esc(nowLab) + '</span>';
@@ -2306,13 +2312,14 @@
   function scrub(ev) {
     var box = $('rep'), ov = box.querySelector('.sc-ov.scrub'); if (!REP || !ov) return;
     var r = box.querySelector('.sc-ov').getBoundingClientRect(), x = (ev.clientX - r.left) / r.width;
-    if (ev.type === 'pointerleave' || x < 0 || x > 1) { ov.hidden = true; box.querySelector('.say').textContent = REP.say; box.querySelector('.sub3').textContent = REP.sub; return; }
+    if (ev.type === 'pointerleave' || x < 0 || x > 1) { ov.hidden = true; Array.prototype.forEach.call(box.querySelectorAll('.sc-ax span'), function (e) { e.style.visibility = ''; }); box.querySelector('.say').textContent = REP.say; box.querySelector('.sub3').textContent = REP.sub; return; }
     var t = REP.A + x * (REP.B - REP.A), near = null, bk = false, on = null, v = null;
     REP.list.forEach(function (h) { if (!near || Math.abs(h.t - t) < Math.abs(near.t - t)) near = h; });
     REP.feed.forEach(function (e) { if (e.t <= t) on = e.to; }); bk = on === 'backup';
     REP.pts.forEach(function (p) { if (Math.abs(p[0] - t) <= 300 && (v === null || Math.abs(p[0] - t) < Math.abs(v[0] - t))) v = p; });
     var live2 = near && Math.abs(near.t - t) <= 120 && (near.atemOn || near.obsOn), at = clock(Math.round((t - REP.day0) / 60));
     ov.hidden = false; ov.querySelector('em').style.left = (x * 100).toFixed(2) + '%'; var pill = ov.querySelector('.nowp'); pill.style.left = (x * 100).toFixed(2) + '%'; pill.textContent = at.replace(/ (am|pm)$/, '');
+    var pr = pill.getBoundingClientRect(); Array.prototype.forEach.call(box.querySelectorAll('.sc-ax span'), function (e) { var q = e.getBoundingClientRect(); e.style.visibility = q.right > pr.left - 6 && q.left < pr.right + 6 ? 'hidden' : ''; });
     box.querySelector('.say').textContent = 'At ' + at + ', ' + (!live2 ? 'off air' : bk || !near.atemOn ? 'on the backup' : 'on the ATEM') + (live2 && v ? ', with ' + v[1].toLocaleString('en-US') + ' watching' : '') + '.';
     box.querySelector('.sub3').textContent = !live2 ? 'Nothing was being sent at that minute.' : 'HyperDeck ' + (near.hd ? 'recording' : 'not recording') + ', OBS ' + (near.rec ? 'recording' : 'not recording') + (near.mb ? ', upload ' + near.mb.toFixed(1) + ' Mbps.' : '.');
   }

@@ -39,7 +39,7 @@
   <div class="line" id="line" hidden><i id="line-f"></i><em id="line-n"></em></div>
   <div class="facts"><div><p>Sending</p><b id="f-send">—</b></div><div><p>Recording</p><b id="f-rec">—</b></div><div><p id="f-end-k">Ends</p><b id="f-end">—</b></div></div>
 </div>
-<script src="words.js?v=2"></script>
+<script src="words.js?v=3"></script>
 <script>
 (function () {
   var NTFY = 'https://ntfy.sh/', TOPIC = 'abundant-status-m4p8w2', WORKER = 'https://abundant-stream.proud-base-a9ba.workers.dev', TZ = 'America/Denver';
@@ -48,7 +48,7 @@
   function set(id, t) { var e = $(id); if (e.textContent !== t) e.textContent = t; }
   function denverMin() { var p = new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23' }).formatToParts(new Date()), o = {}; p.forEach(function (x) { o[x.type] = +x.value; }); return o.hour * 60 + o.minute + o.second / 60; }
   function clock(min, bare) { min = Math.round(min); var h = Math.floor(min / 60) % 24, mm = ('0' + (min % 60)).slice(-2), h12 = h % 12 || 12; return h12 + ':' + mm + (bare ? '' : h < 12 ? ' am' : ' pm'); }
-  function hm(s) { var p = String(s || '').split(':'); return p.length < 2 ? '' : (+p[0]) + ' h ' + (+p[1]) + ' m'; }
+  function hm(s) { var p = String(s || '').split(':'); return p.length < 2 ? '' : (+p[0]) + 'h ' + (+p[1]) + 'm'; }
   function take(m) { try { if (m.event !== 'message' || m.time < lastT) return; var j = JSON.parse(m.message); lastT = m.time; last = j; } catch (e) {} }
   function poll() {
     fetch(NTFY + TOPIC + '/json?poll=1' + String.fromCharCode(38) + 'since=2h', { cache: 'no-store' }).then(function (r) { return r.text(); })

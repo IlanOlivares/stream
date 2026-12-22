@@ -3,7 +3,7 @@
 // Each entry: head = what is wrong, line = what to do, sev = 0 viewers or the main recording are at risk now,
 // 1 a copy, a backup or a language is missing, 2 worth a look.
 (function (g) {
-  function space(t) { var q = /^(\d+):(\d+)/.exec(String(t || '')); return !q ? '' : +q[1] ? +q[1] + ' h ' + +q[2] + ' m' : +q[2] + ' minutes'; }
+  function space(t) { var q = /^(\d+):(\d+)/.exec(String(t || '')); return !q ? '' : +q[1] ? +q[1] + 'h ' + +q[2] + 'm' : +q[2] + ' minutes'; }
   var safe = ' OBS is recording, so there’s still a copy.';
   function W(head, line, sev) { return { head: head, line: line, sev: sev }; }
   g.WORDS = {
