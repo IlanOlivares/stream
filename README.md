@@ -83,3 +83,9 @@ Reports shows where the message is inside the HyperDeck's file. The dashboard's 
 buttons give the clock times; the HyperDeck's start comes from the minute reports around it (`hdRuns` in the service record) and from the
 recording's name (`HyperDeck_YYMMDDHHMM_NNNN`, kept in `rec_<date>` when the Mac Mini finishes copying it). The start is known to about a
 minute, so the first time is the earliest the message can begin and the second the latest it can end. No button presses, no cut points.
+
+## Recording copies
+
+The dashboard knows which recording should be on the Mac Mini and when, from `mac/uploader/pulls.txt` (keep it the same as the one in
+Desktop › Subsplash › `_uploader`). Under Files it says Waiting, the percent while copying, Copied, or Not copied half an hour after it was
+due. The last one is also a line at the top, because the copier can't report anything when it can't reach the HyperDeck.

@@ -1504,18 +1504,42 @@
     fetch(WORKER + '/chat', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(renderChat).catch(function () {});
   }
   // File transfers on the Mac Mini (HyperDeck copies, Subsplash uploads), reported to the worker's /files.
-  // A card shows while one runs and for a day after; it stays hidden when nothing has happened.
+  // The HyperDeck copy shows from the service until the next one; an upload shows while it runs and for a day after.
   var FILES = null, FILE_JOBS = [['pull', 'HyperDeck Copy', 'Copied'], ['upload', 'Subsplash Upload', 'Uploaded']];
   function gbs(n) { n = Number(n) || 0; return n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round(n / 1e6)) + ' MB'; }
   function dayOf(ts) { return new Date(ts * 1000).toLocaleDateString('en-US', { timeZone: TZ, weekday: 'short', month: 'short', day: 'numeric' }); }
   function whenTs(ts) { return (dayOf(ts) === dayOf(Date.now() / 1000) ? '' : dayOf(ts).split(',')[0] + ' ') + fmtTs(ts); }
+  // Which recording should be on the Mac Mini by now, from the copier's own rules (mac/uploader/pulls.txt): Wednesday's 6:30
+  // at 10:00 pm, Sunday's 10:45 at 3:00 pm, special days as listed. The copier can only report a copy it managed to start,
+  // so a missing one is noticed here, half an hour after it was due.
+  var PULLS = null;
+  function pullDue() {
+    if (!PULLS || !FILES) return null;
+    var n = nowDenver(), nowT = Date.now() / 1000, day0 = nowT - n.sec, best = null;
+    for (var b = 0; b < 6 && !best; b++) {
+      var d = denverDateStr(-b), wd = new Date(d + 'T12:00:00Z').getUTCDay(), at = PULLS[d] || (wd === 3 ? '18:30' : wd === 0 ? '10:45' : 'skip'); if (at === 'skip') continue;
+      var h = at.split(':'), due = day0 - b * 86400 + (wd === 0 ? 15 : 22) * 3600, r = FILES.pull, ymd = d.slice(2).replace(/-/g, '');
+      if (nowT < day0 - b * 86400 + (+h[0] * 60 + +h[1]) * 60) continue; // that service hasn't started
+      var mine = r && r.name && (r.name.indexOf('HyperDeck_' + ymd) === 0 || r.name.indexOf(d) >= 0);
+      best = { date: d, day: new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long' }), time: clock(+h[0] * 60 + +h[1]), dueAt: clock((wd === 0 ? 15 : 22) * 60), rec: mine ? r : null, wait: nowT < due + 1800, late: !mine && nowT >= due + 1800 };
+    }
+    return best;
+  }
+  function pullNote() {
+    var p = pullDue(); if (!p || !(p.late || (p.rec && p.rec.state === 'failed'))) return null;
+    return { head: p.day + '’s recording hasn’t been copied', line: p.late ? 'The ' + p.time + ' recording was due on the Mac Mini at ' + p.dueAt + '. Check that Tailscale is connected on the Mac Mini.' : 'The copy to the Mac Mini failed. ' + (p.rec.note || ''), sev: 2, room: false, raw: 'Recording copy' };
+  }
+  fetch('mac/uploader/pulls.txt', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw 0; return r.text(); }).then(function (t) {
+    PULLS = {}; t.split('\n').forEach(function (l) { var m = /^(\d{4}-\d\d-\d\d)\s+(\S+)/.exec(l); if (m) PULLS[m[1]] = m[2]; }); renderFiles();
+  }).catch(function () {});
   function renderFiles() {
     var box = $('files'); if (!box) return;
-    var now = Date.now() / 1000, out = '';
+    var now = Date.now() / 1000, out = '', pd = pullDue();
+    if (pd && !pd.rec) out += '<div class="hrow' + (pd.late ? ' bad' : '') + '"><div class="top"><span class="lbl">HyperDeck Copy</span><span class="state">' + (pd.late ? 'Not copied' : 'Waiting') + '</span></div><div class="sub">' + esc(pd.day + '’s ' + pd.time + ' recording ' + (pd.late ? 'was due at ' + pd.dueAt + ' and hasn’t reached the Mac Mini.' : 'copies to the Mac Mini at ' + pd.dueAt + '.')) + '</div></div>';
     FILE_JOBS.forEach(function (j) {
       var r = FILES && FILES[j[0]]; if (!r || !r.name) return;
       var running = r.state === 'running', quiet = running && now - r.at > 15 * 60, failed = r.state === 'failed';
-      if (!running && now - (r.finished || r.at) > 24 * 3600) return;
+      if (!running && now - (r.finished || r.at) > 24 * 3600 && !(j[0] === 'pull' && pd && pd.rec)) return;
       var pct = r.size ? Math.min(100, Math.floor(r.done / r.size * 100)) : 0;
       var state = quiet ? 'No Update' : failed ? 'Failed' : running ? (j[0] === 'pull' ? pct + '%' : 'Uploading') : j[2];
       var meta = [running && j[0] === 'pull' ? gbs(r.done) + ' of ' + gbs(r.size) : gbs(r.size),
@@ -1876,6 +1900,7 @@
     if (has('The ATEM isn’t streaming') && has('The OBS backup isn’t streaming')) list = [Object.assign(WORDS.nothing(), { room: true, raw: 'ATEM: off. Should be streaming' })].concat(list.filter(function (x) { return !/^The ATEM isn’t streaming|^The OBS backup isn/.test(x.head); }));
     if (has('Viewers are on the backup')) list = list.filter(function (x) { return x.head !== 'The ATEM isn’t streaming'; });
     if (has('OBS isn’t answering')) list = list.filter(function (x) { return x.head !== 'OBS isn’t recording'; });
+    var pn = !inServiceWindow() && !liveWindow() && pullNote(); if (pn) list.push(pn);
     var seen = {}; list = list.filter(function (x) { if (seen[x.head]) return false; seen[x.head] = 1; return true; });
     return list.map(function (x, i) { x.i = i; return x; }).sort(function (x, y) { return x.sev - y.sev || x.i - y.i; });
   }
@@ -1884,7 +1909,7 @@
     if (kind === 'form') return [formHref(), false];
     var rs = prep && prep.channel_links ? (prep.channel_links.Restream || prep.channel_links.restream) : '';
     if (kind === 'restream' || (kind === 'auto' && /Restream/.test(textOf))) return rs ? [rs, true] : null;
-    if (kind === 'auto' && /this device.s connection|^(ATEM|HyperDeck|OBS|Spanish|No sound|The interpreter|YouTube|Restream is on)/.test(textOf)) return null; // the line already says what to do
+    if (kind === 'auto' && /this device.s connection|^(Recording copy|ATEM|HyperDeck|OBS|Spanish|No sound|The interpreter|YouTube|Restream is on)/.test(textOf)) return null; // the line already says what to do
     return kind === 'auto' ? ['#tools', false] : null;
   }
   function renderNow() {
@@ -2152,7 +2177,7 @@
       kick = new Date().toLocaleDateString('en-US', { timeZone: TZ, weekday: 'long' }) + ', ' + clock(Math.floor(m));
       if (told.length) { kc = 'warn'; html = esc(T0.head) + '.'; }
       else html = 'Off air until ' + (nx.daysAway === 0 ? clock(nx.s.start) + ' today' : (nx.daysAway === 1 ? 'tomorrow' : dn) + ' at ' + clock(nx.s.start).replace(/ (am|pm)$/, '')) + '.';
-      sub = nx.s.replay ? 'That’s the replay' + (o.title ? ' of ' + o.title : '') + '.' : o.title ? o.title + (o.items.length && o.left ? ' is almost ready: ' + plural(o.left, 'step') + ' of setup to go, and they run on their own.' : o.items.length ? ' is set up and ready.' : ' is next.')
+      sub = nx.s.replay ? (told.length ? 'Next is the replay' : 'That’s the replay') + (o.title ? ' of ' + o.title : '') + (told.length ? ', ' + (nx.daysAway === 0 ? 'today' : nx.daysAway === 1 ? 'tomorrow' : dn) + ' at ' + clock(nx.s.start) : '') + '.' : o.title ? o.title + (o.items.length && o.left ? ' is almost ready: ' + plural(o.left, 'step') + ' of setup to go, and they run on their own.' : o.items.length ? ' is set up and ready.' : ' is next.')
         : 'The service info for ' + nx.s.label.replace(/ (\d)/, ' at $1') + ' hasn’t been sent yet.';
     }
     var k = $('kick'); if (k.textContent !== kick) k.textContent = kick; k.className = 'kick' + (kc ? ' ' + kc : '');
