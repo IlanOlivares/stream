@@ -10,6 +10,7 @@ globalThis.fetch = async (url, opts = {}) => {
   url = String(url);
   const res = (body, status = 200) => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status });
   if (url.includes('github.io') && url.includes('schedule.json')) return res(sched);
+  if (url.includes('pulls.txt')) return world.pulls === undefined ? res('', 500) : res(world.pulls);
   if (url.includes('prep.json')) return res({ services: [] });
   if (url.startsWith('https://ntfy.sh/')) {
     if (opts.method === 'POST') { sent.push(String(opts.body)); return res('{}'); }
@@ -257,4 +258,17 @@ let fails = 0; const ok = (name, cond, extra) => { if (!cond) fails++; console.l
   const g = await (await W.fetch(new Request('https://w.example/log?date=' + D + '&key=sun9'), env, { waitUntil() {} })).json(), z = T(D + 'T00:00:04-07:00') / 1000;
   ok('cut points: the HyperDeck started between two reports', g.hdRuns && g.hdRuns.length === 1 && g.hdRuns[0][0] === z + 535 * 60 && g.hdRuns[0][1] === z + 536 * 60, g.hdRuns);
   ok('cut points: the file on the Mac Mini', g.recs && g.recs[0].name === 'HyperDeck_2612130855_0212.mp4', g.recs); }
+// A HyperDeck copy that never starts.
+{ const go = async (d, times, pulls, pull) => { const env = mkEnv(); sent = []; if (pull) env.STATE.m.set('files', JSON.stringify({ pull })); world = { topics: { status: fresh(3000), alerts: [] }, channels: [], upcoming: [], pulls };
+    for (const m of times) { at(`${d}T${m}:10-07:00`); await run(env, `${d}T${m}:00-07:00`); } return sent.filter(m => /hasn't been copied/.test(m)); };
+  const old = { state: 'done', name: 'HyperDeck_2612061040_0208.mp4' }, sun = ['15:02', '15:27', '15:32', '15:37', '15:52', '16:02'], wed = ['22:02', '22:32', '22:37', '22:52'];
+  let r = await go('2026-12-13', sun, '# x\n', old);
+  ok('missed copy: one alert on Sunday, for the 10:45', r.length === 1 && r[0].startsWith("⚠️ Sunday's 10:45 am recording hasn't been copied") && r[0].includes('due at 3:00 pm'), r);
+  r = await go('2026-12-13', sun, '2026-12-13  9:00\n', old); ok('missed copy: follows pulls.txt', r.length === 1 && r[0].includes('9:00 am'), r);
+  r = await go('2026-12-09', wed, '', old); ok('missed copy: one alert on Wednesday', r.length === 1 && r[0].includes("Wednesday's 6:30 pm") && r[0].includes('6:00 am'), r);
+  r = await go('2026-12-09', wed, '2026-12-09 skip', old); ok('missed copy: silent on a skipped day', !r.length, r);
+  r = await go('2026-12-09', wed, '', { state: 'running', name: 'HyperDeck_2612091829_0211.mp4' }); ok('missed copy: silent once the copy started', !r.length, r);
+  r = await go('2026-12-09', wed, '', { state: 'failed', name: 'the 2026-12-09 recording' }); ok('missed copy: no second alert after a failure message', !r.length, r);
+  r = await go('2026-12-09', wed, undefined, old); ok('missed copy: silent when the rules can\'t be read', !r.length, r);
+  r = await go('2026-12-10', wed, '', old); ok('missed copy: silent on a day without a copy', !r.length, r); }
 Date.now = RD; console.log(fails ? fails + ' FAILED' : 'all passed'); process.exit(fails ? 1 : 0);

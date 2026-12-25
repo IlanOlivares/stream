@@ -89,3 +89,6 @@ minute, so the first time is the earliest the message can begin and the second t
 The dashboard knows which recording should be on the Mac Mini and when, from `mac/uploader/pulls.txt` (keep it the same as the one in
 Desktop › Subsplash › `_uploader`). Under Files it says Waiting, the percent while copying, Copied, or Not copied half an hour after it was
 due. The last one is also a line at the top, because the copier can't report anything when it can't reach the HyperDeck.
+The worker sends one phone message at the same time (`checkPull`).
+
+The live chat (YouTube and Facebook comments, through the worker's `/chat`) shows on the Now page during a service.

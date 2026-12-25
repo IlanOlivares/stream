@@ -318,6 +318,26 @@ async function filesUpdate(env, b, now) {
   else if (wasStalled) await notify(`✅ ${FILE_JOBS[b.job]} is reporting again: ${name}.`, 'files');
   return { ok: true };
 }
+// Did the day's HyperDeck copy arrive? The copier on the Mac Mini can only report a copy it managed to start, so when the
+// Mac Mini can't reach the HyperDeck (Tailscale off, Mac asleep) nothing would say so. Half an hour after a copy is due
+// (Sunday 3:00 pm, otherwise 10:00 pm) this sends one message if the worker has heard nothing about that day's recording.
+// Which recording is due comes from the copier's own rules, mac/uploader/pulls.txt on the status page.
+async function checkPull(env, ts) {
+  const now = denverClock(ts), due = (now.day === 0 ? 15 : 22) * 60;
+  if (now.min < due + 30 || now.min > due + 55 || !SERVICES.some(x => !x.replay)) return 'nothing due';
+  const date = denverDate(ts);
+  return dueOnce(env, 'pull_' + date, now.min, due + 30, 25, async () => {
+    const r = await fetch('https://ilanolivares.github.io/stream/mac/uploader/pulls.txt'); if (!r.ok) throw new Error('pulls.txt HTTP ' + r.status);
+    const rule = (await r.text()).split('\n').map(l => l.trim().split(/\s+/)).find(l => l[0] === date);
+    const at = rule ? rule[1] : now.day === 3 ? '18:30' : now.day === 0 ? '10:45' : 'skip';
+    if (at === 'skip') return 'no copy today';
+    const p = JSON.parse(await env.STATE.get('files') || '{}').pull || {}, name = String(p.name || '');
+    if (name.startsWith('HyperDeck_' + date.slice(2).replace(/-/g, '')) || name.includes(date)) return 'copy seen';
+    const [h, m] = at.split(':').map(Number), day = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][now.day], hm = n => `${(Math.floor(n / 60) + 11) % 12 + 1}:${String(n % 60).padStart(2, '0')} ${n < 720 ? 'am' : 'pm'}`;
+    await notify(`⚠️ ${day}'s ${hm(h * 60 + m)} recording hasn't been copied to the Mac Mini. It was due at ${hm(due)}. Check that the Mac Mini is awake and connected to Tailscale; it keeps trying until ${now.day === 0 ? 'midnight' : '6:00 am'}.`, 'files,warning');
+    return 'alerted';
+  });
+}
 async function checkFilesStall(env, ts) {
   const raw = await env.STATE.get('files'); if (!raw) return 'nothing running';
   const all = JSON.parse(raw), now = Math.floor(ts / 1000); let changed = false;
@@ -2010,7 +2030,7 @@ export default {
     jobs.push(checkHealthArrived(env, ts));
     if (env.STATE) jobs.push(checkSetup(env, ts), checkNotes(env, ts), checkReplay(env, ts));
     if (env.STATE && env.YT_CLIENT_ID) jobs.push(checkSpanishCreate(env, ts), checkArchives(env, ts));
-    if (env.STATE && min % 5 === 2) jobs.push(checkFilesStall(env, ts));
+    if (env.STATE && min % 5 === 2) jobs.push(checkFilesStall(env, ts), checkPull(env, ts));
     if (min % 5 === 0) jobs.push(checkHeartbeat(false).then(
       // Record the result hourly, or whenever it acted (saves KV writes: the free plan allows 1,000 a day).
       r => env.STATE && (min === 0 || r.action !== 'none') && env.STATE.put('hb_last', JSON.stringify({ at: new Date().toISOString(), ok: true, action: r.action })),
