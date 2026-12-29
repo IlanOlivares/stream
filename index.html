@@ -1178,7 +1178,7 @@
     var box = $('links'); box.replaceChildren();
     if (!prep) return;
     var a = activeService(), p = prepFor(a.s, a.current ? 0 : a.daysAway);
-    if (!p) p = prep.services.find(function (x) { return x.outline || x.spanish; });
+    if (!p) p = prep.services.find(function (x) { return (x.outline || x.spanish) && x.date >= denverDateStr(0); }); // never a service that's over
     var cl = {}; Object.keys(prep.channel_links || {}).forEach(function (k) { cl[k.toLowerCase()] = prep.channel_links[k]; });
     var en = yt && yt.live && yt.id ? 'https://youtube.com/live/' + yt.id : null, es = (yt && yt.es && yt.es.id) ? 'https://youtube.com/live/' + yt.es.id : (spanishFor(a.s) || (p && p.spanish));
     var ttl = p && p.title && !/waiting/i.test(p.title) ? p.title : null;
