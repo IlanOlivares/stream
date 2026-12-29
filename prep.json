@@ -6,5 +6,19 @@
     "Restream": "https://app.restream.io/home",
     "Church app": "https://abundant.org/app"
   },
-  "services": []
+  "services": [],
+  "teachings": [
+    {
+      "date": "2026-12-13",
+      "title": "I Will Restore: Part 6",
+      "speaker": "Pastor Jared Nieman",
+      "description": "Loss, hurt, and disappointment touch every one of us, and carrying that pain can quietly shape our present and our future. In this message we explore the connection between restoration and forgiveness, and why letting go of resentment opens the door for God to bring healing. Discover how forgiveness frees you from the pain instead of excusing what happened, and why you can look to the Lord for true repayment. It is time to be free from the past and to be happy again."
+    },
+    {
+      "date": "2026-12-16",
+      "title": "A Pastor's Gift: Part 3",
+      "speaker": "Pastor Charles Nieman",
+      "description": "Christmas is a season of giving, and it all began with the greatest gift ever given. In this message, our pastor shares a heartfelt wish: if he could give you the perfect gift, what would he want you to unwrap this year? Discover three gifts that can strengthen your faith, steady your steps, and give your life lasting purpose in the year ahead. Join us and unwrap something that will last long after the decorations come down."
+    }
+  ]
 }

@@ -544,6 +544,10 @@
   .slot .bars { display: flex; align-items: flex-end; gap: 5px; height: 76px; margin-top: 18px; } .slot .bars i { flex: 1; max-width: 56px; background: var(--mint); border-radius: 6px 6px 3px 3px; min-height: 4px; opacity: .32; } .slot .bars i:last-child { opacity: 1; }
   .cuts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 14px; } .cut { position: relative; background: var(--soft); border-radius: 22px; padding: 20px 22px; } .cut b { font-weight: 600; font-size: 16px; }
   .cut .tc { display: flex; align-items: center; gap: 14px; margin: 26px 0 14px; font-size: 34px; font-weight: 600; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; } .cut .tc i { flex: 1; min-width: 16px; height: 10px; border-radius: 5px; background: #4A5BD4; } .cut p { margin: 0; font-size: 14.5px; color: var(--ink-2); overflow-wrap: anywhere; } .cut button { position: absolute; top: 12px; right: 14px; min-height: 40px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--bg); color: var(--ink); font: 600 14px var(--font); cursor: pointer; }
+  .teach { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; } .teach li { display: flex; align-items: center; justify-content: space-between; gap: 16px 28px; background: var(--soft); border-radius: 22px; padding: 18px 22px; }
+  .teach time { display: block; font-size: 14px; color: var(--ink-3); } .teach b { display: block; margin-top: 3px; font-size: 17px; font-weight: 600; line-height: 1.3; text-wrap: balance; } .teach .go { display: flex; gap: 8px; flex: none; }
+  .teach button { width: 124px; min-height: 44px; padding: 0; white-space: nowrap; border: 0; border-radius: 999px; background: var(--bg); color: var(--ink); font: 600 14.5px var(--font); cursor: pointer; } .teach button[data-k="d"] { width: 160px; } .teach button.ok { background: var(--ink); color: var(--bg); } .teach button[disabled] { opacity: .5; cursor: default; }
+  @media (max-width: 820px) { .teach li { flex-direction: column; align-items: stretch; } .teach .go button { flex: 4; width: auto; } .teach .go button[data-k="d"] { flex: 5; width: auto; } }
   .gear { display: grid; gap: 12px; } .gear div { display: grid; grid-template-columns: 200px minmax(0, 1fr) 150px; gap: 20px; align-items: center; } .gear b { font-weight: 600; } .gear span { display: flex; gap: 4px; } .gear i { flex: 1; height: 24px; border-radius: 5px; background: var(--mint); } .gear i.a { background: var(--sun); } .gear i.x { background: var(--rose); } .gear i.n { background: var(--line-2); } .gear em { font-style: normal; font-size: 14.5px; color: var(--ink-2); text-align: right; }
   #v-history .two { margin-top: 64px; } ul.hist3 { border: 0; } ul.hist3 .er3 { border: 0; padding: 7px 0; } ul.hist3 .sc-t { height: 18px; } .feed li { border: 0; padding: 7px 0; }
   .lrow { border: 0; padding: 9px 0; }
@@ -667,6 +671,7 @@
             <div class="ribbon" id="fb-ribbon" role="img"></div>
             <div class="ticks" id="fb-ticks"></div>
           </div></section>
+    <section class="tr3" id="teach" hidden></section>
     <section class="card tl-links" aria-label="Links"><div id="links"></div></section>
   </main>
 
@@ -1189,6 +1194,25 @@
       { label: 'Video Room Screen', href: 'room.html', note: 'Open full screen on the video room TV' }
     ]);
   }
+  // ---- Titles and descriptions of the last five teachings, ready to paste into the edited upload. The title is the one the
+  // edited videos use (speaker, no #ChurchOnline); the description is the service's paragraph plus the church's footer.
+  var FOOTER = 'Subscribe and Stay Connected:\n🔔 Subscribe for more teachings that stir your faith.\n👍 Like this video and share it with someone who needs encouragement today.\n\nFollow Us:\n📸 Instagram: @Abundant.Church\n👍 Facebook: https://facebook.com/AbundantChurchEP\n\nSupport Our Ministry:\n💝 Give online: https://abundant.org/give\n\nWorship With Us:\n🎵 Stream “Good Word” by Abundant Worship: https://abundant.org/music\n\nStay Connected:\n🌐 Website: https://www.abundant.org\n📱 App: https://abundant.org/app';
+  var TEACH = [], teachAt = 0;
+  function teachTitle(t) { return [t.title, t.speaker, 'Abundant Church'].filter(Boolean).join(' | '); }
+  function loadTeach() {
+    if (Date.now() - teachAt < 60000) return; teachAt = Date.now();
+    fetch(WORKER + '/teachings', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (j) { TEACH = j.teachings || []; renderTeach(); }).catch(function () { teachAt = 0; });
+  }
+  function renderTeach() {
+    $('teach').hidden = !TEACH.length;
+    setHTML('teach', '<h2>Titles and descriptions.</h2><p>The last five teachings, ready to paste into the edited upload. Each one appears after its last service ends.</p><ul class="teach">' + TEACH.map(function (t, i) {
+      return '<li><div><time datetime="' + esc(t.date) + '">' + esc(new Date(t.date + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' })) + '</time><b>' + esc(teachTitle(t)) + '</b></div><div class="go"><button type="button" data-i="' + i + '" data-k="t">Copy title</button><button type="button" data-i="' + i + '" data-k="d"' + (t.description ? '' : ' disabled') + '>' + (t.description ? 'Copy description' : 'No description') + '</button></div></li>'; }).join('') + '</ul>');
+  }
+  $('teach').addEventListener('click', function (ev) {
+    var b = ev.target.closest('button'); if (!b || b.disabled || !navigator.clipboard) return; var t = TEACH[+b.getAttribute('data-i')], k = b.getAttribute('data-k'), was = k === 't' ? 'Copy title' : 'Copy description'; if (!t) return;
+    navigator.clipboard.writeText(k === 't' ? teachTitle(t) : t.description + '\n\n' + FOOTER).then(function () { b.textContent = 'Copied'; b.className = 'ok'; }, function () { b.textContent = 'Couldn’t copy'; }).then(function () { setTimeout(function () { b.textContent = was; b.className = ''; }, 1800); });
+  });
+  loadTeach(); setInterval(function () { if (!document.hidden && !$('v-tools').hidden) loadTeach(); }, 300000);
   function renderPrep() {
     var tb = $('prep'); tb.replaceChildren();
     if (!prep) return;

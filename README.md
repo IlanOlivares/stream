@@ -92,3 +92,9 @@ due. The last one is also a line at the top, because the copier can't report any
 The worker sends one phone message at the same time (`checkPull`).
 
 The live chat (YouTube and Facebook comments, through the worker's `/chat`) shows on the Now page during a service.
+
+## Titles and descriptions
+
+Tools lists the last five teachings with buttons that copy the title (`Series: Part N | Pastor Name | Abundant Church`, as the edited
+YouTube videos use) and the description with the church's footer. The worker saves them from the info form 30 minutes after the day's
+last live service (`/teachings`), so the speaker is never shown before or during a live service.

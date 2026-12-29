@@ -1555,6 +1555,30 @@ async function prepSpeaker(env, date) {
   if (Date.now() < endTs) return { ok: true, date, ended: false };
   return { ok: true, date, ended: true, title: sub.title, speaker: sub.speaker || null };
 }
+// ---------- Past teachings: title, speaker and description, for uploading the edited versions ----------
+// The form's info is only kept for a week, so once a day's last live service has ended (plus 30 minutes) it is copied to
+// 'teachings' in KV, newest first. Nothing about a service, the speaker above all, is here before then. A Sunday is one
+// entry. Older ones can be listed under "teachings" in prep.json.
+function pastTeachings(subs, kept, now) {
+  const by = {}; for (const t of kept) if (t && t.date && t.title) by[t.date] = t;
+  for (const [date, s] of Object.entries(subs)) {
+    const ends = S.servicesOn(SCHED || S.FALLBACK, date).filter(x => !x.replay).map(x => x.end);
+    if (!s.title || !ends.length || now < Date.parse(utcIso(date, Math.max(...ends))) + 30 * 60000) continue;
+    by[date] = { date, title: s.title, speaker: s.speaker || null, description: s.description || '' };
+  }
+  return Object.values(by).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 12);
+}
+async function teachings(env, now, base) {
+  const was = await env.STATE.get('teachings') || '[]', subs = JSON.parse(await env.STATE.get('prep_sub') || '{}');
+  const list = pastTeachings(subs, (base || []).concat(JSON.parse(was)), now), next = JSON.stringify(list);
+  if (next !== was) await env.STATE.put('teachings', next);
+  return list;
+}
+async function teachingsRoute(env) {
+  const base = await fetch(PAGES + 'prep.json?t=' + Date.now(), { signal: AbortSignal.timeout(6000) }).then(r => r.json()).catch(() => null);
+  const list = await teachings(env, Date.now(), base && base.teachings);
+  return new Response(JSON.stringify({ ok: true, teachings: list.slice(0, 5) }), { headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json', 'cache-control': 'no-store' } });
+}
 async function prepSubmit(req, env) {
   const f = await req.formData().catch(() => null);
   const g = k => String((f && f.get(k)) || '').trim();
@@ -2030,6 +2054,7 @@ export default {
     jobs.push(checkHealthArrived(env, ts));
     if (env.STATE) jobs.push(checkSetup(env, ts), checkNotes(env, ts), checkReplay(env, ts));
     if (env.STATE && env.YT_CLIENT_ID) jobs.push(checkSpanishCreate(env, ts), checkArchives(env, ts));
+    if (env.STATE && min === 41) jobs.push(teachings(env, ts)); // hourly, so the form's info is saved before it is cleared
     if (env.STATE && min % 5 === 2) jobs.push(checkFilesStall(env, ts), checkPull(env, ts));
     if (min % 5 === 0) jobs.push(checkHeartbeat(false).then(
       // Record the result hourly, or whenever it acted (saves KV writes: the free plan allows 1,000 a day).
@@ -2058,6 +2083,7 @@ export default {
       const fn = path === '/prep/draft' ? prepDraft : path === '/prep/describe' ? prepDescribe : prepFile;
       try { return pjson(await fn(req, env)); } catch (e) { return pjson({ ok: false, error: 'Drafting failed: ' + String(e.message || e).slice(0, 160) }); }
     }
+    if (path === '/teachings') return teachingsRoute(env);
     if (path === '/prep/speaker') return pjson(await prepSpeaker(env, new URL(req.url).searchParams.get('date')));
     if (path === '/prep/pending') return pjson({ now: new Date().toISOString(), pending: await prepPending(env) });
     if (path === '/prep/status' && req.method === 'POST') return pjson(await prepStatus(req, env));

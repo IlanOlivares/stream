@@ -271,4 +271,11 @@ let fails = 0; const ok = (name, cond, extra) => { if (!cond) fails++; console.l
   r = await go('2026-12-09', wed, '', { state: 'failed', name: 'the 2026-12-09 recording' }); ok('missed copy: no second alert after a failure message', !r.length, r);
   r = await go('2026-12-09', wed, undefined, old); ok('missed copy: silent when the rules can\'t be read', !r.length, r);
   r = await go('2026-12-10', wed, '', old); ok('missed copy: silent on a day without a copy', !r.length, r); }
+// Past teachings: only after the day's last live service, and kept after the form's info is cleared.
+{ const env = mkEnv(); world = { topics: { status: fresh(3000), alerts: [] }, channels: [], upcoming: [] };
+  env.STATE.m.set('prep_sub', JSON.stringify({ '2026-12-09': { title: 'A: Part 1', speaker: 'Pastor X', description: 'One.' }, '2026-12-13': { title: 'B: Part 2', speaker: 'Pastor Y', description: 'Two.' } }));
+  const read = async iso => { at(iso); return (await (await W.fetch(new Request('https://w.example/teachings'), env, { waitUntil() {} })).json()).teachings; };
+  let r = await read('2026-12-13T14:10:00-07:00'); ok('teachings: today\'s speaker stays private until the last service is over', r.length === 1 && r[0].title === 'A: Part 1' && !JSON.stringify(r).includes('Pastor Y'), r);
+  at('2026-12-13T14:41:10-07:00'); await run(env, '2026-12-13T14:41:00-07:00'); env.STATE.m.set('prep_sub', '{}');
+  r = await read('2026-12-28T10:00:00-07:00'); ok('teachings: kept after the form info is cleared, newest first', r.length === 2 && r[0].title === 'B: Part 2' && r[0].speaker === 'Pastor Y', r); }
 Date.now = RD; console.log(fails ? fails + ' FAILED' : 'all passed'); process.exit(fails ? 1 : 0);
