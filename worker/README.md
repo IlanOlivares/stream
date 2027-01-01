@@ -32,7 +32,8 @@ Runs every minute. It watches, alerts and turns Restream destinations off. It ne
   until the stream has actually stopped.
 - **Extend button, what Companion needs:** every service's End has the conditions `extend_min` = 0 and `end_until` = 0, and
   `End postponed` has an event at every service's end time. Delayed End sets `end_until` to -1 while it winds down. A Go Live
-  that follows another service starts with a loop that waits until an extended one has stopped (plus 90 s), so the service
+  that follows another service runs as one sequential Action Group whose first step is a loop that waits until an extended one
+  has stopped (plus 90 s; outside a sequential group Companion would not wait for the loop), so the service
   running long is never cut off and the next goes live right after it.
 - **Extend messages:** "received" at the press, "holding" only once Companion is past the normal end and still live, urgent
   if the stream stops before the promised end or the press came too late, and a note when the next service goes live.
