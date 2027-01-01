@@ -132,6 +132,28 @@ let fails = 0; const ok = (name, cond, extra) => { if (!cond) fails++; console.l
   at('2026-12-06T14:10:10-07:00'); await run(env, '2026-12-06T14:10:00-07:00');
   live = '0'; for (const m of ['14:11', '14:12', '14:13']) { at(`2026-12-06T${m}:10-07:00`); await run(env, `2026-12-06T${m}:00-07:00`); }
   ok('extended: a single "is over"', sent.filter(m => m.includes('is over')).length === 1, sent); }
+// 9b. Extend (Dec 31, 2026): "received" at the press, "holding" only once Companion is past the normal end, the next
+// service announced after a long one, and an urgent alert when the stream stops early or the press came too late.
+{ const mk = () => { const env = mkEnv(); sent = []; const v = { live: '1', extend_min: '0', end_until: '0' };
+    world = { topics: { status: () => [{ time: Math.floor(Date.now() / 1000) - 15, message: JSON.stringify({ ...v, t: String(Math.floor(Date.now() / 1000) - 15), comp_up: '3000' }) }], alerts: [] }, upcoming: [] };
+    const go = async m => { at(`2026-12-06T${m}:40-07:00`); await run(env, `2026-12-06T${m}:00-07:00`); }; return { v, go }; };
+  const X = () => sent.filter(m => /xtend|ran long/.test(m) && !/is over/.test(m)), u = s => String(T(s) / 1000);
+  let { v, go } = mk();
+  v.extend_min = '10'; await go('10:20'); await go('10:21');
+  ok('extend: 9:00 press is only "received"', X().length === 1 && /Extend received: .*10:35 AM instead of 10:25 AM/.test(X()[0]), X());
+  v.extend_min = '0'; v.end_until = u('2026-12-06T10:35:00-07:00'); await go('10:26'); await go('10:27');
+  ok('extend: "holding" once past the end, naming the next service', X().length === 2 && /holding: .*10:35 AM \(\+10 min\).*goes live by itself/.test(X()[1]), X());
+  await go('10:35'); ok('extend: still the 9:00 after the next Go Live time', X().length === 2, X());
+  v.end_until = '-1'; await go('10:36'); v.live = '0'; v.end_until = '0'; await go('10:37');
+  ok('extend: nothing said while it winds down', X().length === 2, X());
+  v.live = '1'; await go('10:39'); await go('10:40');
+  ok('extend: next service announced once', X().length === 3 && /^🟢 .*is live, after .* ran long/.test(X()[2]), X());
+  ({ v, go } = mk()); v.extend_min = '10'; await go('10:20'); v.live = '0'; v.extend_min = '0'; await go('10:26');
+  ok('extend: urgent when the stream stops early (New Year\'s Eve)', X().length === 2 && /stopped streaming early/.test(X()[1]), X());
+  ({ v, go } = mk()); v.extend_min = '10'; await go('10:25'); await go('10:26');
+  ok('extend: a press during the wind-down says too late, once', X().length === 1 && /too late/.test(X()[0]), X());
+  ({ v, go } = mk()); v.extend_min = '10'; await go('13:50'); v.extend_min = '20'; await go('13:55'); v.extend_min = '0'; v.end_until = u('2026-12-06T14:20:00-07:00'); await go('14:01'); v.live = '0'; await go('14:22');
+  ok('extend: last service, two presses, then quiet', X().length === 3 && /2:20 PM/.test(X()[2]) && !/goes live by itself/.test(X()[2]), X()); }
 // 10. A replay that has started is in progress, not upcoming: the check says it's playing, not missing.
 { const env = mkEnv(); sent = []; world = { topics: { status: fresh(3000), alerts: [] }, upcoming: [],
     inprog: [{ id: 'rp', isInstant: false, scheduledFor: T('2026-12-12T16:50:00-07:00') / 1000, destinations: [] }, { id: 'rtmp', isInstant: true, destinations: [] }] };

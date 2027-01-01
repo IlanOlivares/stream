@@ -30,6 +30,12 @@ Runs every minute. It watches, alerts and turns Restream destinations off. It ne
   two bad readings in a row. Also shown on the status page.
 - **Extended services:** when Companion's Extend button has pushed the end (`end_until`), destination turn-off waits
   until the stream has actually stopped.
+- **Extend button, what Companion needs:** every service's End has the conditions `extend_min` = 0 and `end_until` = 0, and
+  `End postponed` has an event at every service's end time. Delayed End sets `end_until` to -1 while it winds down. A Go Live
+  that follows another service starts with a loop that waits until an extended one has stopped (plus 90 s), so the service
+  running long is never cut off and the next goes live right after it.
+- **Extend messages:** "received" at the press, "holding" only once Companion is past the normal end and still live, urgent
+  if the stream stops before the promised end or the press came too late, and a note when the next service goes live.
 - **Monday digest:** 9:00 am Monday, last week's peak viewers (vs the week before), anything that needed attention,
   and which of this week's services still need info.
 - **Which feed is on air:** follows Restream's failover rules from Companion's reports (ATEM primary, OBS backup;

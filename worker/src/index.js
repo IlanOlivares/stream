@@ -1936,32 +1936,67 @@ async function checkAudio(env, ts) {
   return 'en ' + en + 's, es ' + es + 's';
 }
 
-// ---------- Extend button: confirm each press ----------
-// Companion reports extend_min (minutes queued before the normal end) and end_until (the new end, epoch seconds,
-// once the normal end has passed). The effective end is compared with the last one announced; any move later
-// means a press registered, so Ilan gets the new end time. Nothing is written unless it changes.
+// ---------- Extend button: what really happened ----------
+// Companion reports extend_min (minutes queued before the normal end) and end_until (the new end, epoch seconds, set at
+// the normal end; -1 while an extended stream winds down). Dec 31, 2026: a press was confirmed as "worked" on a service
+// whose End ignored it. So a press is only "received" until Companion has passed the normal end and kept streaming; then
+// it is confirmed. A stream that stops before the promised end is an urgent alert. Kept in ext_seen for the day.
 async function checkExtend(env, ts) {
   const now = denverClock(ts), date = denverDate(ts);
-  // The latest-starting service already under way (Sunday's windows overlap).
-  const svc = SERVICES.filter(x => now.min >= x.start - 10 && now.min <= x.end + 120).sort((a, b) => b.start - a.start)[0];
   const latest = await latestStatus();
-  const fresh = latest && ts / 1000 - latest.time <= 180;
-  let eff = 0;
-  if (svc && fresh && latest.j.live === '1') {
-    const until = Number(latest.j.end_until || 0), ext = Number(latest.j.extend_min || 0);
-    if (until > 0) eff = until;
-    else if (ext > 0) eff = Math.floor(Date.parse(utcIso(date, svc.end)) / 1000) + ext * 60;
-  }
   const raw = await env.STATE.get('ext_seen');
-  const seen = raw ? JSON.parse(raw) : null;
-  if (!eff) { if (seen && fresh) await env.STATE.delete('ext_seen'); return 'no extension'; }
-  if (seen && seen.date === date && eff <= seen.until) return 'extended to ' + clock(eff);
-  const base = Math.floor(Date.parse(utcIso(date, svc.end)) / 1000);
-  const total = Math.round((eff - base) / 60);
-  const again = seen && seen.date === date;
-  await notify(`⏱️ ${again ? 'Extended again' : 'Extend worked'}: ${svc.label} now ends at ${clock(eff)} (${total} min past the normal end). The stream and destinations stay on until then.`, 'extend,ok');
-  await env.STATE.put('ext_seen', JSON.stringify({ date, until: eff }), { expirationTtl: 86400 });
-  return 'announced ' + clock(eff);
+  let seen = raw ? JSON.parse(raw) : null;
+  if (seen && seen.date !== date) seen = null;
+  if (!latest || ts / 1000 - latest.time > 180) return 'no fresh status';
+  const live = latest.j.live === '1', until = Math.max(0, Number(latest.j.end_until || 0)), ext = Number(latest.j.extend_min || 0);
+  const at = min => Math.floor(Date.parse(utcIso(date, min)) / 1000);
+  const save = x => env.STATE.put('ext_seen', JSON.stringify(x), { expirationTtl: 86400 });
+  const starts = SERVICES.slice().sort((a, b) => b.start - a.start);
+  // Which service runs long: with a new end, the latest one whose normal end came first; before that, the one under way.
+  const svc = until ? starts.find(x => at(x.end) <= until && now.min >= x.end - 1) : starts.find(x => now.min >= x.start - 10 && now.min <= x.end + 2);
+
+  if (live && svc && (until || ext > 0)) {
+    const base = at(svc.end), eff = until || base + ext * 60, total = Math.round((eff - base) / 60);
+    const next = starts.filter(x => x.start > svc.start).pop();
+    const bumps = next && eff > at(next.start - 10) - 60 ? ` ${next.label} goes live by itself about 4 minutes after that.` : '';
+    // Pressed after the normal end had already begun: that stream is stopping.
+    if (!until && latest.time >= base + 20) {
+      if (seen && seen.late === svc.key) return 'pressed too late';
+      await notify(`⚠️ Extend was pressed too late for ${svc.label}: it was already ending. To keep streaming, hold START STREAM once it has stopped.`, 'extend,warning', { Priority: 'urgent' });
+      await save({ date, key: svc.key, late: svc.key });
+      return 'pressed too late';
+    }
+    const same = seen && seen.key === svc.key && seen.until;
+    if (until && !(same && seen.held && eff <= seen.until + 30)) {
+      await notify(`✅ ${same && seen.held ? 'Extended again' : 'Extend is holding'}: ${svc.label} is past its normal end and still live. It now ends at ${clock(eff)} (+${total} min).${bumps}`, 'extend,ok');
+      await save({ date, key: svc.key, label: svc.label, until: eff, held: true, next: bumps ? next.key : null });
+      return 'holding to ' + clock(eff);
+    }
+    if (!until && !(same && eff <= seen.until + 30)) {
+      await notify(`⏱️ Extend received: ${svc.label} should end at ${clock(eff)} instead of ${clock(base)} (+${total} min). I'll confirm at ${clock(base)} that it's holding.`, 'extend');
+      await save({ date, key: svc.key, label: svc.label, until: eff, held: false, next: bumps ? next.key : null });
+      return 'received, to ' + clock(eff);
+    }
+    return 'extended to ' + clock(eff);
+  }
+  if (!seen || !seen.until) return 'no extension';
+  if (!live && !seen.ended) {
+    if (latest.time < seen.until - 30) {
+      await notify(`⚠️ ${seen.label} stopped streaming early: it was extended to ${clock(seen.until)}. If the service is still going, hold START STREAM in Companion now.`, 'extend,warning', { Priority: 'urgent' });
+      await env.STATE.delete('ext_seen');
+      return 'stopped early';
+    }
+    if (seen.next) { seen.ended = true; await save(seen); return 'ended, next service to come'; }
+    await env.STATE.delete('ext_seen');
+    return 'ended';
+  }
+  if (live && seen.ended) {
+    const n = SERVICES.find(x => x.key === seen.next);
+    await env.STATE.delete('ext_seen');
+    if (n) await notify(`🟢 ${n.label} is live, after ${seen.label} ran long.`, 'extend,ok');
+    return 'next service live';
+  }
+  return 'winding down';
 }
 
 // ---------- YouTube's own view of the stream (needs the YouTube sign-ins) ----------
