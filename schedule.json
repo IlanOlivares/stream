@@ -22,6 +22,6 @@
     { "date": "2026-12-24", "key": "thu6", "start": "18:00", "end": "19:30", "label": "Christmas Eve 6:00 pm", "note": "Saturday Dec 26 replays this one" },
     { "date": "2026-12-26", "key": "sat", "start": "17:00", "end": "18:45", "label": "Saturday 5:00 pm replay", "replay": true, "note": "The midweek recording runs 1:41, to about 6:31" },
     { "date": "2026-12-31", "key": "thu5", "start": "17:00", "end": "18:30", "label": "New Year's Eve 5:00 pm", "spanish": true },
-    { "date": "2026-12-31", "key": "thu7", "start": "19:00", "end": "20:30", "label": "New Year's Eve 7:00 pm", "note": "Saturday Jan 2 replays this one" }
+    { "date": "2026-12-31", "key": "thu7", "start": "19:00", "end": "20:45", "label": "New Year's Eve 7:00 pm", "note": "Saturday Jan 2 replays this one" }
   ]
 }
